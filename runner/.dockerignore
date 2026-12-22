@@ -1,0 +1,9 @@
+node_modules
+dist
+reports
+tests
+docker
+vitest.config.ts
+*.log
+.env
+.env.*

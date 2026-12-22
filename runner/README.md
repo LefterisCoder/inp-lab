@@ -1,0 +1,153 @@
+# INP Lab runner
+
+Replays one interaction on a page in throttled Chromium and reports how long the page
+took to respond, which scripts were responsible, and what moved on screen.
+
+## What it measures, and what it is not
+
+The headline number is **lab interaction latency**: the duration of the browser's
+[Event Timing](https://developer.mozilla.org/docs/Web/API/PerformanceEventTiming) entry
+for the interaction, measured under deliberate CPU and network throttling.
+
+It is **not INP**. INP is a field metric, gathered from real visits on real devices over a
+whole page lifetime. This is one scripted interaction on one synthetic device profile.
+Treat it as a diagnosis of *why* an interaction is slow, not as a score.
+
+## Quick start
+
+```sh
+npm install
+npx playwright install chromium   # only needed outside the container
+npm run scenario -- --scenario slow-menu
+```
+
+```
+Lab interaction latency over 5 runs: median 208 ms (min 208, p75 216, max 216)
+  Phases (first measured run): input delay 18 ms, processing 187.7 ms, presentation 10.3 ms
+
+Scripts blamed for the interaction:
+  184 ms  openMenu  /slow-menu/menu.js  [BUTTON#menu-toggle.onclick], 2.3 ms forced layout
+
+Layout shift (CLS, as the metric counts it): median 0
+Shift caused by the interaction (excluded from CLS): median 0.0498
+```
+
+Absolute numbers depend on the machine; the comparisons between scenarios do not.
+
+### Options
+
+| Option | Meaning |
+|---|---|
+| `--scenario <name>` | Which page and interaction to replay. Required. |
+| `--throttling <name>` | `mobile-slow-4g` (default), `mobile-cpu-only`, `none` |
+| `--repeats <n>` | Measured runs, reported as a median. Default 5. |
+| `--warmups <n>` | Runs discarded before measuring. Default 1. |
+| `--out <path>` | Write the JSON report to a file. |
+| `--json` | Print only JSON to stdout, nothing to stderr. |
+| `--list` | List the scenarios and throttling profiles. |
+
+## Scenarios
+
+The runner takes **scenario names, not URLs**. Every page it can load is one this project
+hosts itself, served from `fixtures/` on a loopback-only port. Accepting arbitrary URLs
+needs SSRF protection — blocking private address ranges, including after redirects — and
+that is deliberately out of scope until a later milestone.
+
+| Scenario | What it shows |
+|---|---|
+| `slow-menu` | An expensive click handler. High latency, blamed on `menu.js`. |
+| `fast-menu` | The same interaction written well. The control. |
+| `late-shift` | A fast handler, but a banner that arrives late and counts as CLS. |
+
+## How a run works
+
+1. Launch Chromium once, with its own sandbox on.
+2. For each repeat, in sequence — never in parallel, because concurrent pages would share
+   the same throttled CPU budget and make the throttling meaningless:
+   - open a fresh browser context, so no cache or JIT state carries over;
+   - apply CPU and network throttling over CDP *before* navigating;
+   - install `PerformanceObserver`s for `event`, `long-animation-frame` and `layout-shift`
+     before any page script runs;
+   - load the page, let it settle, mark the time, dispatch the tap;
+   - wait quietly long enough for late shifts to land, then read the observers.
+3. Discard the warm-up runs and report the median of the rest.
+
+## Reading the report
+
+### Latency and its phases
+
+`inputDelayMs` is the wait before the handler ran, `processingMs` is the handler itself,
+and `presentationMs` is the wait for the next frame on screen. They sum to the total, so
+they show whether the fix belongs in the handler or somewhere else.
+
+Chromium only reports event-timing entries at or above a **16 ms threshold**, the lowest it
+accepts. A genuinely fast interaction produces no entry at all, so `latencyMs` is `null`
+and `runsBelowThreshold` counts those runs. That is reported honestly rather than filled
+in with a zero.
+
+### Which scripts are to blame
+
+Attribution comes from
+[Long Animation Frames](https://developer.chrome.com/docs/web-platform/long-animation-frames),
+which name the source URL, function and invoker for scripts in any frame over 50 ms. Every
+frame overlapping the interaction window is merged and ranked by time spent.
+
+Frames under 50 ms are never reported, so a fast interaction legitimately blames nothing.
+The report says so explicitly instead of implying nothing ran.
+
+### Two layout-shift numbers
+
+| Field | Meaning |
+|---|---|
+| `clsOfficial` | CLS exactly as the metric defines it: session windows, and any shift within 500 ms of input excluded by the browser. |
+| `shiftAfterInteraction` | Every shift starting after the interaction, **including** the ones CLS excludes. |
+
+A menu that shoves the page down when tapped scores **0** official CLS, because the browser
+attributes the shift to recent input. That is correct for the metric and useless for
+diagnosis, so both numbers are reported. In `slow-menu` the first is 0 and the second is
+about 0.05; `late-shift` has a banner arriving after the 500 ms window and so scores on both.
+
+## Running in Docker
+
+```sh
+docker build -t inp-lab-runner .
+
+docker run --rm --init \
+  --user pwuser \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --security-opt seccomp=docker/seccomp-chromium.json \
+  --shm-size=1g \
+  inp-lab-runner --scenario slow-menu --repeats 3
+```
+
+**Chromium's sandbox stays on, and the container is never privileged.** Playwright turns
+the sandbox off silently when `chromiumSandbox` is false, so the runner sets it explicitly
+and a test asserts that nothing in the shipped code ever disables it.
+
+Making that work under `--cap-drop ALL` needs a seccomp profile: Docker's default allows
+`clone(CLONE_NEWUSER)`, `unshare` and `chroot` only for containers holding `CAP_SYS_ADMIN`
+or `CAP_SYS_CHROOT`. [`docker/README.md`](docker/README.md) explains the profile, which
+re-allows exactly those three syscalls and nothing else. CI asserts both directions: the
+scenario runs under the custom profile, and still fails with `No usable sandbox!` under
+Docker's default — so the profile is demonstrably necessary rather than cargo cult.
+
+## Tests
+
+```sh
+npm run typecheck     # tsc --noEmit
+npm test              # unit tests, no browser
+npm run test:browser  # real Chromium, ~40s
+```
+
+The browser tests assert relationships, not timings: `slow-menu` is at least twice
+`fast-menu`, throttling raises latency by at least half again, `openMenu` is blamed, and
+`late-shift` registers official CLS. Absolute thresholds would be flaky across machines.
+
+## Known limits
+
+- One interaction per scenario, always a tap. No typing, scrolling or multi-step journeys.
+- Attribution stops at the function named by the browser; there is no source-map support,
+  so a minified bundle will blame minified names.
+- Network throttling shapes throughput and latency, but does not simulate packet loss.
+- Numbers are comparable between runs on the same machine, not between machines.

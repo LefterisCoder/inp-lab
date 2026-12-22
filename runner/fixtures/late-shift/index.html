@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Late shift</title>
+<link rel="stylesheet" href="/shared/base.css">
+</head>
+<body>
+<h1>Late shift</h1>
+<button id="menu-toggle" aria-expanded="false" aria-controls="menu">Menu</button>
+<nav id="menu" class="panel" hidden>
+  <a href="#a">Products</a> · <a href="#b">Pricing</a> · <a href="#c">Support</a>
+</nav>
+<article>
+  <p>Paragraph one of the article body, present so that an inserted element above it
+     produces a measurable layout shift rather than moving nothing at all.</p>
+  <p>Paragraph two continues the article body with more text occupying vertical space
+     inside the viewport.</p>
+  <p>Paragraph three keeps the page taller than the viewport so that content below the
+     fold also moves.</p>
+</article>
+<script src="/late-shift/menu.js"></script>
+</body>
+</html>

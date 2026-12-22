@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fast menu</title>
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  /* Space is reserved up front, so opening the menu shifts nothing. */
+  #menu { height: 48px; visibility: hidden; }
+  #menu.open { visibility: visible; }
+</style>
+</head>
+<body>
+<h1>Fast menu</h1>
+<button id="menu-toggle" aria-expanded="false" aria-controls="menu">Menu</button>
+<nav id="menu" class="panel">
+  <a href="#a">Products</a> · <a href="#b">Pricing</a> · <a href="#c">Support</a>
+</nav>
+<article>
+  <p>Paragraph one of the article body, present so that an inserted element above it
+     produces a measurable layout shift rather than moving nothing at all.</p>
+  <p>Paragraph two continues the article body with more text occupying vertical space
+     inside the viewport.</p>
+  <p>Paragraph three keeps the page taller than the viewport so that content below the
+     fold also moves.</p>
+</article>
+<script src="/fast-menu/menu.js"></script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: runner
+
+jobs:
+  checks:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: runner/package-lock.json
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Seccomp profile is in sync with its generator
+        run: |
+          node docker/build-seccomp.mjs
+          git diff --exit-code -- docker/seccomp-chromium.json
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: runner/package-lock.json
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run test:browser
+
+  container:
+    name: Container run with the sandbox on
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Report the host's user-namespace settings
+        run: |
+          echo "kernel.unprivileged_userns_clone: $(sysctl -n kernel.unprivileged_userns_clone 2>/dev/null || echo 'not present')"
+          echo "apparmor_restrict_unprivileged_userns: $(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 'not present')"
+          echo "user.max_user_namespaces: $(sysctl -n user.max_user_namespaces 2>/dev/null || echo 'not present')"
+
+      - name: Build the image
+        run: docker build -t inp-lab-runner:ci .
+
+      - name: Run a scenario with Chromium's sandbox on
+        run: |
+          docker run --rm --init \
+            --user pwuser \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --security-opt seccomp=docker/seccomp-chromium.json \
+            --shm-size=1g \
+            inp-lab-runner:ci --scenario slow-menu --repeats 3 --json > report.json
+
+      - name: Check the report
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const report = JSON.parse(readFileSync("report.json", "utf8"));
+            const fail = (message) => { console.error(`FAIL: ${message}`); process.exitCode = 1; };
+
+            if (report.reportVersion !== 1) fail(`unexpected reportVersion ${report.reportVersion}`);
+            if (report.environment.chromiumSandbox !== true) fail("sandbox was not recorded as on");
+            if (report.environment.inContainer !== true) fail("report does not say it ran in a container");
+            if (report.metric.label !== "lab interaction latency") fail("metric label changed");
+            if (report.summary.repeats !== 3) fail(`expected 3 repeats, got ${report.summary.repeats}`);
+
+            const median = report.summary.latencyMs?.median;
+            if (!(median > 50)) fail(`slow-menu median too low to be credible: ${median}`);
+
+            const blamed = report.summary.topScripts.find((s) => s.functionName === "openMenu");
+            if (!blamed) fail("openMenu was not blamed for the interaction");
+
+            if (process.exitCode) process.exit(1);
+            console.log(`OK: median ${median} ms, blamed ${blamed.functionName} (${blamed.durationMs} ms)`);
+          '
+
+      - name: Docker's default profile must still block the sandbox
+        run: |
+          # Proves the custom profile is necessary rather than cargo cult: with Docker's
+          # default seccomp profile and no capabilities, Chromium must refuse to start.
+          if docker run --rm --init --user pwuser --cap-drop ALL \
+               --security-opt no-new-privileges --shm-size=1g \
+               inp-lab-runner:ci --scenario fast-menu --repeats 1 > default-profile.log 2>&1; then
+            echo "FAIL: the run succeeded under Docker's default profile, so the custom profile proves nothing"
+            exit 1
+          fi
+          grep -q "No usable sandbox" default-profile.log \
+            || { echo "FAIL: expected a sandbox failure, got:"; cat default-profile.log; exit 1; }
+          echo "OK: blocked as expected under the default profile"
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: container-report
+          path: runner/report.json
+          if-no-files-found: warn
