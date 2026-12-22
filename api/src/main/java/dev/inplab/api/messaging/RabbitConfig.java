@@ -13,8 +13,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Declares the topology. The API owns it, so the Node worker never declares queues and
- * therefore cannot disagree with these definitions; it waits for them to appear instead.
+ * Declares the topology. The worker declares the same definitions, which is ordinary AMQP
+ * practice and means neither service has to start first; if the two ever disagree,
+ * RabbitMQ rejects the second declaration loudly instead of failing quietly.
  */
 @Configuration
 @EnableConfigurationProperties(QueueProperties.class)
@@ -39,8 +40,8 @@ public class RabbitConfig {
     }
 
     @Bean
-    Queue resultsQueue(QueueProperties properties) {
-        return QueueBuilder.durable(properties.results()).build();
+    Queue runEventsQueue(QueueProperties properties) {
+        return QueueBuilder.durable(properties.runEvents()).build();
     }
 
     @Bean
@@ -53,9 +54,15 @@ public class RabbitConfig {
         return BindingBuilder.bind(runsQueue).to(inpLabExchange).with(properties.runsRoutingKey());
     }
 
+    // Both status changes land on one queue, in the order the worker sent them.
     @Bean
-    Binding resultsBinding(QueueProperties properties, Queue resultsQueue, TopicExchange inpLabExchange) {
-        return BindingBuilder.bind(resultsQueue).to(inpLabExchange).with(properties.resultsRoutingKey());
+    Binding startedBinding(QueueProperties properties, Queue runEventsQueue, TopicExchange inpLabExchange) {
+        return BindingBuilder.bind(runEventsQueue).to(inpLabExchange).with(properties.startedRoutingKey());
+    }
+
+    @Bean
+    Binding finishedBinding(QueueProperties properties, Queue runEventsQueue, TopicExchange inpLabExchange) {
+        return BindingBuilder.bind(runEventsQueue).to(inpLabExchange).with(properties.finishedRoutingKey());
     }
 
     @Bean

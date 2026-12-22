@@ -1,0 +1,166 @@
+<section class="card">
+  <h2>Lab interaction latency</h2>
+
+  @if (summary().latencyMs; as latency) {
+    <p class="headline">
+      <span class="value">{{ latency.median | number: '1.0-1' }}</span>
+      <span class="unit">ms median over {{ summary().repeats }} runs</span>
+    </p>
+    <p class="spread">
+      min {{ latency.min | number: '1.0-1' }} · p75 {{ latency.p75 | number: '1.0-1' }} ·
+      max {{ latency.max | number: '1.0-1' }} ms
+    </p>
+  } @else {
+    <p class="headline"><span class="value">&lt; {{ threshold() }}</span><span class="unit">ms</span></p>
+    <p class="spread">
+      Every run stayed under the {{ threshold() }} ms threshold, the lowest Chromium will
+      report an interaction at. The interaction is fast enough to be unmeasurable here.
+    </p>
+  }
+
+  @if (summary().runsBelowThreshold > 0 && summary().latencyMs) {
+    <p class="spread">
+      {{ summary().runsBelowThreshold }} of {{ summary().repeats }} runs were below the
+      {{ threshold() }} ms threshold and are excluded from the median.
+    </p>
+  }
+
+  @if (phases(); as breakdown) {
+    <dl class="phases">
+      <li>
+        <dt>Input delay</dt>
+        <dd>{{ breakdown.inputDelayMs | number: '1.0-1' }} ms</dd>
+      </li>
+      <li>
+        <dt>Processing</dt>
+        <dd>{{ breakdown.processingMs | number: '1.0-1' }} ms</dd>
+      </li>
+      <li>
+        <dt>Presentation</dt>
+        <dd>{{ breakdown.presentationMs | number: '1.0-1' }} ms</dd>
+      </li>
+    </dl>
+    <p class="note">
+      The wait before the handler ran, the handler itself, then the wait for the next frame
+      on screen. From the first measured run.
+    </p>
+  }
+</section>
+
+<section class="card">
+  <h2>Scripts responsible</h2>
+  @if (summary().topScripts.length === 0) {
+    <p class="note">
+      No script was blamed. Chromium only attributes work in animation frames longer than
+      50 ms, so a fast interaction legitimately names nothing — that is a good sign here,
+      not missing data.
+    </p>
+  } @else {
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" class="num">Time</th>
+            <th scope="col">Function</th>
+            <th scope="col">Source</th>
+            <th scope="col">Invoked by</th>
+            <th scope="col" class="num">Forced layout</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (script of summary().topScripts; track script.sourceURL + script.functionName) {
+            <tr>
+              <td class="num">{{ script.durationMs | number: '1.0-1' }} ms</td>
+              <td class="mono">{{ script.functionName || '(anonymous)' }}</td>
+              <td class="mono">{{ shortSource(script.sourceURL) }}</td>
+              <td class="mono">{{ script.invoker }}</td>
+              <td class="num">
+                {{ script.forcedStyleAndLayoutMs > 0
+                    ? (script.forcedStyleAndLayoutMs | number: '1.0-1') + ' ms' : '—' }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+<section class="card">
+  <h2>Layout shift</h2>
+  <div class="shift-grid">
+    <div>
+      <dt class="note">Cumulative Layout Shift</dt>
+      <p class="headline"><span class="value">{{ summary().clsOfficial.median | number: '1.0-4' }}</span></p>
+      <p class="note">As the metric counts it: shifts within 500 ms of input excluded.</p>
+    </div>
+    <div>
+      <dt class="note">Shift caused by the interaction</dt>
+      <p class="headline">
+        <span class="value">{{ summary().shiftAfterInteraction.median | number: '1.0-4' }}</span>
+      </p>
+      <p class="note">Everything that moved after the tap, including what CLS excludes.</p>
+    </div>
+  </div>
+
+  @if (shiftExcluded()) {
+    <p class="note" style="margin-top: 1rem">
+      <strong>These disagree on purpose.</strong> The interaction pushed content down, but
+      the browser marked that shift as caused by recent input, so it scores zero CLS. That
+      is correct for the metric and useless for diagnosis, which is why both are shown.
+    </p>
+  }
+</section>
+
+<section class="card">
+  <h2>Each run</h2>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" class="num">Run</th>
+          <th scope="col" class="num">Latency</th>
+          <th scope="col">Event</th>
+          <th scope="col" class="num">CLS</th>
+          <th scope="col" class="num">Shift after tap</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (run of report().runs; track run.index) {
+          <tr>
+            <td class="num">{{ run.index }}</td>
+            <td class="num">
+              {{ run.latencyMs !== null
+                  ? (run.latencyMs | number: '1.0-1') + ' ms'
+                  : 'below ' + threshold() + ' ms' }}
+            </td>
+            <td class="mono">{{ run.eventName ?? '—' }}</td>
+            <td class="num">{{ run.clsOfficial | number: '1.0-4' }}</td>
+            <td class="num">{{ run.shiftAfterInteraction | number: '1.0-4' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <details>
+    <summary>How it was measured</summary>
+    <dl class="env">
+      <dt>Interaction</dt>
+      <dd>{{ report().scenario.interaction }} on “{{ report().scenario.title }}”</dd>
+      <dt>Throttling</dt>
+      <dd>CPU {{ report().throttling.cpuRate }}×, {{ networkLabel() }}</dd>
+      <dt>Chromium</dt>
+      <dd>{{ report().environment['chromiumVersion'] }} (sandbox on)</dd>
+      <dt>Platform</dt>
+      <dd>
+        {{ report().environment['platform'] }}/{{ report().environment['arch'] }},
+        {{ report().environment['cpuCount'] }} CPUs,
+        {{ report().environment['inContainer'] ? 'in a container' : 'on the host' }}
+      </dd>
+      <dt>Report</dt>
+      <dd>version {{ report().reportVersion }}, generated {{ report().generatedAt }}</dd>
+    </dl>
+    <p class="note">{{ report().metric.note }}</p>
+  </details>
+</section>

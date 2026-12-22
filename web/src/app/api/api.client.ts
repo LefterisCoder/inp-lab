@@ -1,0 +1,34 @@
+import { HttpClient, httpResource } from '@angular/common/http';
+import { inject, Injectable, type Signal } from '@angular/core';
+import { API_BASE_URL } from './api-base-url';
+import type { Catalog, CreateRun, Run, RunRow } from './api.types';
+
+@Injectable({ providedIn: 'root' })
+export class ApiClient {
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = inject(API_BASE_URL);
+
+  url(path: string): string {
+    return `${this.baseUrl}${path}`;
+  }
+
+  catalogResource() {
+    return httpResource<Catalog>(() => this.url('/api/scenarios'));
+  }
+
+  /** Resolves to undefined while the id signal is empty, which keeps SSR quiet. */
+  runResource(id: Signal<string | undefined>) {
+    return httpResource<Run>(() => {
+      const runId = id();
+      return runId ? this.url(`/api/runs/${runId}`) : undefined;
+    });
+  }
+
+  recentRunsResource(limit = 20) {
+    return httpResource<RunRow[]>(() => this.url(`/api/runs?limit=${limit}`));
+  }
+
+  createRun(body: CreateRun) {
+    return this.http.post<Run>(this.url('/api/runs'), body);
+  }
+}

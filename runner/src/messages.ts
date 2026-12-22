@@ -14,19 +14,25 @@ export const runJobSchema = z.object({
 
 export type RunJob = z.infer<typeof runJobSchema>;
 
-export interface RunResultCompleted {
+/** Status changes the worker publishes, all on one queue so they stay ordered. */
+export interface RunStarted {
+  runId: string;
+  status: 'started';
+}
+
+export interface RunCompleted {
   runId: string;
   status: 'completed';
   report: unknown;
 }
 
-export interface RunResultFailed {
+export interface RunFailed {
   runId: string;
   status: 'failed';
   error: string;
 }
 
-export type RunResult = RunResultCompleted | RunResultFailed;
+export type RunEvent = RunStarted | RunCompleted | RunFailed;
 
 /** Keeps worker failures readable in the API without leaking a whole stack trace. */
 export function describeError(error: unknown): string {

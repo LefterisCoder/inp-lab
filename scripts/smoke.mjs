@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 
 const baseUrl = process.env.API_URL ?? 'http://127.0.0.1:8080';
+const webUrl = process.env.WEB_URL ?? 'http://127.0.0.1:4200';
 const scenario = process.env.SMOKE_SCENARIO ?? 'slow-menu';
 const repeats = Number(process.env.SMOKE_REPEATS ?? '3');
 
@@ -134,6 +135,21 @@ async function main() {
   const list = (await getJson('/api/runs?limit=5')).body;
   check('the run appears in the listing', list.some((run) => run.id === created.body.id));
   check('the listing carries the median but not the whole report', list[0].medianLatencyMs > 0 && list[0].report === undefined);
+
+  console.log('\nThe UI serves it:');
+  check('the form page responds', (await fetch(webUrl)).ok);
+  check('the API is reachable through the web origin', (await fetch(`${webUrl}/api/scenarios`)).ok);
+
+  // No browser involved, so this only passes if the route really is rendered on the
+  // server: a shared report link has to be readable before any JavaScript runs.
+  const html = await (await fetch(`${webUrl}/runs/${created.body.id}`)).text();
+  check('the report page is server-rendered', html.includes('Lab interaction latency'));
+  check(
+    'the median is already in the server-rendered markup',
+    html.includes(String(Math.trunc(summary.latencyMs.median))),
+    `looking for ${Math.trunc(summary.latencyMs.median)}`,
+  );
+  check('the server-rendered page blames the script', html.includes('openMenu'));
 }
 
 function postJson(body) {

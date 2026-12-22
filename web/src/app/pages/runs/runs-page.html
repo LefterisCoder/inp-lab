@@ -1,0 +1,42 @@
+<h1>Recent runs</h1>
+<p class="lede">The most recent measurements, newest first.</p>
+
+@if (runs.isLoading()) {
+  <p class="card">Loading…</p>
+} @else if (runs.error()) {
+  <div class="error-box"><strong>Could not load the runs.</strong></div>
+} @else if (runs.value(); as rows) {
+  @if (rows.length === 0) {
+    <p class="card">
+      Nothing measured yet. <a routerLink="/">Measure an interaction</a> to get started.
+    </p>
+  } @else {
+    <div class="card table-scroll">
+      <table>
+        <caption class="sr-only">Recent measurement runs</caption>
+        <thead>
+          <tr>
+            <th scope="col">Scenario</th>
+            <th scope="col">Throttling</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="num">Median</th>
+            <th scope="col">Started</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows; track row.id) {
+            <tr>
+              <td><a [routerLink]="['/runs', row.id]">{{ row.scenario }}</a></td>
+              <td class="mono">{{ row.throttling }}</td>
+              <td><app-status-badge [status]="row.status" /></td>
+              <td class="num">
+                {{ row.medianLatencyMs !== null ? row.medianLatencyMs + ' ms' : '—' }}
+              </td>
+              <td>{{ row.createdAt | date: 'short' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

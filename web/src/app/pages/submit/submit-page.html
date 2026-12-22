@@ -1,0 +1,65 @@
+<h1>Measure an interaction</h1>
+<p class="lede">
+  Pick a page and an interaction. It is replayed in Chromium under CPU and network
+  throttling, then reported with the scripts responsible and anything that moved on screen.
+</p>
+
+@if (catalog.isLoading()) {
+  <p class="card">Loading the available scenarios…</p>
+} @else if (catalog.error()) {
+  <div class="error-box">
+    <strong>The API is not reachable.</strong>
+    <p>Start the stack with <code>docker compose up -d</code> and reload this page.</p>
+  </div>
+} @else if (catalog.value(); as options) {
+  <form class="card" (ngSubmit)="submit()">
+    <div class="field">
+      <label for="scenario">Page and interaction</label>
+      <select id="scenario" name="scenario" [ngModel]="chosenScenario()"
+              (ngModelChange)="scenario.set($event)">
+        @for (option of options.scenarios; track option.name) {
+          <option [value]="option.name">{{ option.title }}</option>
+        }
+      </select>
+      @if (expectationFor(chosenScenario()); as expectation) {
+        <p class="hint">{{ expectation }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="throttling">Throttling</label>
+      <select id="throttling" name="throttling" [ngModel]="chosenThrottling()"
+              (ngModelChange)="throttling.set($event)">
+        @for (option of options.throttling; track option.name) {
+          <option [value]="option.name">{{ option.name }}</option>
+        }
+      </select>
+      <p class="hint">
+        {{ options.throttling.find(t => t.name === chosenThrottling())?.description }}
+      </p>
+    </div>
+
+    <div class="field">
+      <label for="repeats">Repeats</label>
+      <input id="repeats" name="repeats" type="number" min="1" max="25"
+             [ngModel]="repeats()" (ngModelChange)="repeats.set(+$event)" />
+      <p class="hint">
+        Each repeat runs on a fresh browser context, one at a time. The report gives the
+        median, after one discarded warm-up run.
+      </p>
+    </div>
+
+    <button type="submit" [disabled]="submitting()">
+      {{ submitting() ? 'Queueing…' : 'Measure it' }}
+    </button>
+
+    @if (submitError(); as message) {
+      <p class="hint" role="alert" style="color: var(--bad)">{{ message }}</p>
+    }
+  </form>
+
+  <p class="hint" style="margin-top: 1rem">
+    Only pages this project hosts can be measured. Arbitrary URLs need protection against
+    requests to private networks, which is deliberately not built yet.
+  </p>
+}

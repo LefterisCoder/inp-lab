@@ -1,0 +1,41 @@
+@if (run.isLoading() && !run.value()) {
+  <p class="card">Loading the run…</p>
+} @else if (run.error()) {
+  <div class="error-box">
+    <strong>That run could not be loaded.</strong>
+    <p><a routerLink="/runs">See recent runs</a> or <a routerLink="/">measure a new one</a>.</p>
+  </div>
+} @else if (run.value(); as current) {
+  <h1>{{ current.scenario }}</h1>
+  <p class="lede">
+    <app-status-badge [status]="current.status" />
+    <span style="margin-left: 0.5rem">
+      {{ current.throttling }} · {{ current.repeats }} repeats
+    </span>
+  </p>
+
+  @if (waiting()) {
+    <section class="card" aria-live="polite">
+      @if (current.status === 'QUEUED') {
+        <h2>Waiting for a worker</h2>
+        <p class="lede" style="margin: 0">
+          The run is queued. Workers take one measurement at a time, so that throttling
+          stays meaningful — this page updates itself when it starts.
+        </p>
+      } @else {
+        <h2>Measuring now</h2>
+        <p class="lede" style="margin: 0">
+          Chromium is replaying the interaction {{ current.repeats }} times under
+          throttling, after a discarded warm-up run. This usually takes under a minute.
+        </p>
+      }
+    </section>
+  } @else if (current.status === 'FAILED') {
+    <div class="error-box">
+      <strong>The measurement failed.</strong>
+      <p class="mono">{{ current.error }}</p>
+    </div>
+  } @else if (current.report; as report) {
+    <app-report-view [report]="report" />
+  }
+}

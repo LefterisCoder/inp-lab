@@ -90,5 +90,23 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  web:
+    build:
+      context: ./web
+    environment:
+      # Server-side rendering talks to the API directly on the Compose network; the
+      # browser uses the same origin as the page and is proxied by this service.
+      API_ORIGIN: http://api:8080
+      PORT: 4000
+      # Angular's SSR engine rejects any Host header not listed here, as protection
+      # against server-side request forgery. Set this to the real domain on deployment.
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-4200}:4000"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   db-data:

@@ -13,7 +13,7 @@ from real visits, while this is one scripted interaction on a synthetic device p
 |---|---|
 | 1. Runner in Docker, with tests and CI | **done** |
 | 2. API, database and job queue via `docker compose up` | **done** |
-| 3. Angular UI: submit form, live status, report page | not started |
+| 3. Angular UI: submit form, live status, report page | **done** |
 | 4. Automatic deployment and a public demo | not started |
 | 5. Any public URL, with quotas and billing | not started |
 
@@ -23,7 +23,11 @@ from real visits, while this is one scripted interaction on a synthetic device p
 docker compose up -d --build
 ```
 
-That starts PostgreSQL, RabbitMQ, the API and one measurement worker. Then queue a run:
+Then open **http://127.0.0.1:4200**, pick "tap the menu", and watch the run go
+`QUEUED → RUNNING → COMPLETED` live before landing on its report.
+
+That command starts PostgreSQL, RabbitMQ, the API, one measurement worker and the UI.
+To queue a run without the UI:
 
 ```sh
 curl -X POST http://127.0.0.1:8080/api/runs \
@@ -39,10 +43,9 @@ A run takes about 20 seconds. Or check the whole chain at once:
 node scripts/smoke.mjs
 ```
 
-There is no web UI yet — that is milestone 3.
-
 | Service | Address | Notes |
 |---|---|---|
+| UI | http://127.0.0.1:4200 | Server-rendered report pages |
 | API | http://127.0.0.1:8080 | `/api/runs`, `/api/scenarios`, `/actuator/health` |
 | RabbitMQ management | http://127.0.0.1:15672 | user and password `inplab` / `inplab-local-dev` |
 | PostgreSQL | `127.0.0.1:55432` | **not** 5432, so it cannot clash with another project |
@@ -68,22 +71,23 @@ npm run scenario -- --list
 |---|---|
 | [`runner/`](runner/) | Node + TypeScript + Playwright. Measures one interaction and emits a JSON report. Runs as a CLI or as a queue worker. |
 | [`api/`](api/) | Spring Boot 4 + PostgreSQL + RabbitMQ. Accepts runs, stores reports. |
-| `web/` | Angular: standalone, signals, zoneless, SSR for reports. Not started. |
+| [`web/`](web/) | Angular 22 UI: standalone, signals, zoneless, SSR for report pages. |
 | [`scripts/smoke.mjs`](scripts/smoke.mjs) | End-to-end check against a running stack. |
 
 ## How it fits together
 
 ```
-POST /api/runs ──► runs table (QUEUED) ──► inp-lab.runs queue
-                                                  │
-                                    worker measures it in Chromium
-                                                  │
-     runs table (COMPLETED) ◄── inp-lab.results ◄──┘
+browser ──► POST /api/runs ──► runs table (QUEUED) ──► inp-lab.runs queue
+   ▲                                                          │
+   │                                          worker measures it in Chromium
+   │  Server-Sent Events                                      │
+   └──── API ◄── runs table (RUNNING, COMPLETED) ◄── inp-lab.run-events
 ```
 
 The API never runs Chromium and never touches the Docker socket; the worker never touches
-the database. See [`api/README.md`](api/README.md) for the delivery guarantees and
-[`runner/README.md`](runner/README.md) for what the report means.
+the database. See [`api/README.md`](api/README.md) for the delivery guarantees,
+[`runner/README.md`](runner/README.md) for what the report means, and
+[`web/README.md`](web/README.md) for how live status works.
 
 ## Ground rules
 

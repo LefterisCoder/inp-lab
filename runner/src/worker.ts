@@ -6,7 +6,7 @@ import {
 } from 'amqplib';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describeError, runJobSchema, type RunJob, type RunResult } from './messages.ts';
+import { describeError, runJobSchema, type RunEvent, type RunJob } from './messages.ts';
 import { measureScenario } from './measure.ts';
 import { buildReport } from './report.ts';
 import { findScenario } from './scenarios.ts';
@@ -17,9 +17,10 @@ const config = {
   url: process.env['RABBITMQ_URL'] ?? 'amqp://inplab:inplab-local-dev@localhost:5672',
   exchange: process.env['INPLAB_EXCHANGE'] ?? 'inp-lab',
   runsQueue: process.env['INPLAB_RUNS_QUEUE'] ?? 'inp-lab.runs',
-  resultsQueue: process.env['INPLAB_RESULTS_QUEUE'] ?? 'inp-lab.results',
-  resultsRoutingKey: process.env['INPLAB_RESULTS_ROUTING_KEY'] ?? 'run.completed',
+  runEventsQueue: process.env['INPLAB_RUN_EVENTS_QUEUE'] ?? 'inp-lab.run-events',
   runsRoutingKey: process.env['INPLAB_RUNS_ROUTING_KEY'] ?? 'run.requested',
+  startedRoutingKey: process.env['INPLAB_STARTED_ROUTING_KEY'] ?? 'run.started',
+  finishedRoutingKey: process.env['INPLAB_FINISHED_ROUTING_KEY'] ?? 'run.finished',
   deadLetterExchange: process.env['INPLAB_DLX'] ?? 'inp-lab.dlx',
   deadLetterQueue: process.env['INPLAB_DLQ'] ?? 'inp-lab.runs.dlq',
   warmups: Number(process.env['INPLAB_WARMUPS'] ?? '1'),
@@ -92,11 +93,12 @@ async function assertTopology(connection: RecoveringChannelModel): Promise<Chann
     durable: true,
     arguments: { 'x-dead-letter-exchange': config.deadLetterExchange },
   });
-  await channel.assertQueue(config.resultsQueue, { durable: true });
+  await channel.assertQueue(config.runEventsQueue, { durable: true });
   await channel.assertQueue(config.deadLetterQueue, { durable: true });
 
   await channel.bindQueue(config.runsQueue, config.exchange, config.runsRoutingKey);
-  await channel.bindQueue(config.resultsQueue, config.exchange, config.resultsRoutingKey);
+  await channel.bindQueue(config.runEventsQueue, config.exchange, config.startedRoutingKey);
+  await channel.bindQueue(config.runEventsQueue, config.exchange, config.finishedRoutingKey);
   await channel.bindQueue(config.deadLetterQueue, config.deadLetterExchange, '');
 
   return channel;
@@ -116,12 +118,18 @@ async function handleMessage(
   }
 
   const job = parsed.job;
+  // Told before the browser launches, so the UI can show "running" during the slow part.
+  publish(channel, config.startedRoutingKey, { runId: job.runId, status: 'started' });
+
   try {
-    const result = await runJob(job, server);
-    publish(channel, result);
+    publish(channel, config.finishedRoutingKey, await runJob(job, server));
   } catch (error) {
     log('run failed', { runId: job.runId, error: describeError(error) });
-    publish(channel, { runId: job.runId, status: 'failed', error: describeError(error) });
+    publish(channel, config.finishedRoutingKey, {
+      runId: job.runId,
+      status: 'failed',
+      error: describeError(error),
+    });
   }
   channel.ack(message);
 }
@@ -138,7 +146,7 @@ function parseJob(message: ConsumeMessage): { ok: true; job: RunJob } | { ok: fa
   }
 }
 
-async function runJob(job: RunJob, server: FixtureServer): Promise<RunResult> {
+async function runJob(job: RunJob, server: FixtureServer): Promise<RunEvent> {
   // Unknown names mean the API's allow-list has drifted from the runner's. Report that
   // back as a failed run so it surfaces immediately instead of timing out.
   const scenario = findScenario(job.scenario);
@@ -165,11 +173,11 @@ async function runJob(job: RunJob, server: FixtureServer): Promise<RunResult> {
   return { runId: job.runId, status: 'completed', report };
 }
 
-function publish(channel: Channel, result: RunResult): void {
+function publish(channel: Channel, routingKey: string, event: RunEvent): void {
   channel.publish(
     config.exchange,
-    config.resultsRoutingKey,
-    Buffer.from(JSON.stringify(result), 'utf8'),
+    routingKey,
+    Buffer.from(JSON.stringify(event), 'utf8'),
     { contentType: 'application/json', persistent: true },
   );
 }

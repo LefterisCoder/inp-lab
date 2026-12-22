@@ -3,7 +3,7 @@ package dev.inplab.api.runs;
 import dev.inplab.api.catalog.Catalog;
 import dev.inplab.api.messaging.JobPublisher;
 import dev.inplab.api.messaging.RunJobMessage;
-import dev.inplab.api.messaging.RunResultMessage;
+import dev.inplab.api.messaging.RunEventMessage;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -28,6 +29,7 @@ public class RunService {
     private final JobPublisher publisher;
     private final Catalog catalog;
     private final ObjectMapper objectMapper;
+    private final RunEventStreams streams;
     private final Duration runTimeout;
 
     RunService(
@@ -35,11 +37,13 @@ public class RunService {
             JobPublisher publisher,
             Catalog catalog,
             ObjectMapper objectMapper,
+            RunEventStreams streams,
             @Value("${inplab.run-timeout}") Duration runTimeout) {
         this.repository = repository;
         this.publisher = publisher;
         this.catalog = catalog;
         this.objectMapper = objectMapper;
+        this.streams = streams;
         this.runTimeout = runTimeout;
     }
 
@@ -76,21 +80,41 @@ public class RunService {
         return repository.findRecent(limit).stream().map(this::toSummary).toList();
     }
 
-    /** Idempotent: a redelivered result updates nothing the second time. */
-    public void applyResult(RunResultMessage result) {
-        if (result.isCompleted()) {
-            if (result.report() == null) {
-                repository.markFailed(result.runId(), "worker reported success without a report");
-                return;
+    /**
+     * Applies a status change from the worker. Every branch is idempotent, and the live
+     * stream is only told once the database actually changed, so a redelivered message
+     * cannot push a stale status to a browser.
+     */
+    public void applyEvent(RunEventMessage event) {
+        var changed = switch (event.status()) {
+            case RunEventMessage.STATUS_STARTED -> repository.markRunning(event.runId());
+            case RunEventMessage.STATUS_COMPLETED -> applyCompletion(event);
+            case RunEventMessage.STATUS_FAILED -> repository.markFailed(
+                    event.runId(),
+                    event.error() == null ? "the worker failed without a reason" : event.error());
+            default -> {
+                log.warn("Ignoring unknown run event status \"{}\" for run {}", event.status(), event.runId());
+                yield false;
             }
-            var applied = repository.markCompleted(result.runId(), objectMapper.writeValueAsString(result.report()));
-            if (!applied) {
-                log.info("Ignored a duplicate or late result for run {}", result.runId());
-            }
+        };
+
+        if (changed) {
+            find(event.runId()).ifPresent(snapshot -> streams.publish(event.runId(), snapshot));
         } else {
-            var reason = result.error() == null ? "the worker failed without a reason" : result.error();
-            repository.markFailed(result.runId(), reason);
+            log.info("Ignored a duplicate or late \"{}\" event for run {}", event.status(), event.runId());
         }
+    }
+
+    private boolean applyCompletion(RunEventMessage event) {
+        if (event.report() == null) {
+            return repository.markFailed(event.runId(), "worker reported success without a report");
+        }
+        return repository.markCompleted(event.runId(), objectMapper.writeValueAsString(event.report()));
+    }
+
+    /** Opens a live stream for one run, seeded with its current state. */
+    public Optional<SseEmitter> stream(UUID id) {
+        return find(id).map(snapshot -> streams.open(id, snapshot));
     }
 
     /** A worker that dies mid-run would otherwise leave a run queued forever. */

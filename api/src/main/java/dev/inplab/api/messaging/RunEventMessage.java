@@ -5,17 +5,22 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Published by the worker when a measurement ends. Exactly one of {@code report} or
- * {@code error} is set, matching the worker's own contract.
+ * A status change published by the worker. One message type on one queue keeps the
+ * ordering guarantee: a "started" event can never be processed after the run finished.
  */
-public record RunResultMessage(
+public record RunEventMessage(
         UUID runId,
         String status,
         @Nullable JsonNode report,
         @Nullable String error) {
 
+    public static final String STATUS_STARTED = "started";
     public static final String STATUS_COMPLETED = "completed";
     public static final String STATUS_FAILED = "failed";
+
+    public boolean isStarted() {
+        return STATUS_STARTED.equals(status);
+    }
 
     public boolean isCompleted() {
         return STATUS_COMPLETED.equals(status);

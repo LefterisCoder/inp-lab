@@ -85,6 +85,28 @@ jobs:
       - name: Verify
         run: mvn -B verify
 
+  web:
+    name: UI build and unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        env:
+          # The browsers are only needed by the end-to-end job, which runs in `stack`.
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - name: Build
+        run: npm run build
+      - name: Unit tests
+        run: npm test
+
   stack:
     name: Full stack through docker compose
     runs-on: ubuntu-latest
@@ -103,17 +125,37 @@ jobs:
       - name: End-to-end smoke test
         run: node scripts/smoke.mjs
 
-      - name: The worker must not have restarted
-        # A crash loop still ends up passing the smoke test thanks to the restart policy,
-        # so assert the worker came up cleanly and stayed up.
+      - name: Install the browser for the UI tests
+        working-directory: web
         run: |
-          restarts=$(docker inspect inp-lab-worker-1 --format '{{.RestartCount}}')
-          echo "worker restart count: $restarts"
-          test "$restarts" -eq 0 || { echo "FAIL: the worker restarted $restarts time(s)"; exit 1; }
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: UI journey tests
+        working-directory: web
+        run: npm run e2e
+
+      - name: No service may have restarted
+        # A crash loop still ends up passing the smoke test thanks to the restart policy,
+        # so assert every service came up cleanly and stayed up.
+        run: |
+          for service in worker api web; do
+            restarts=$(docker inspect "inp-lab-$service-1" --format '{{.RestartCount}}')
+            echo "$service restart count: $restarts"
+            test "$restarts" -eq 0 || { echo "FAIL: $service restarted $restarts time(s)"; exit 1; }
+          done
 
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-log-prefix --tail 100
+
+      - name: Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          if-no-files-found: ignore
 
       - name: Stop the stack
         if: always()

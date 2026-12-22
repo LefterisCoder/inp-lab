@@ -6,8 +6,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record QueueProperties(
         String exchange,
         String runs,
-        String results,
+        /** One queue for every status change, so events cannot arrive out of order. */
+        String runEvents,
         String deadLetterExchange,
         String deadLetter,
         String runsRoutingKey,
-        String resultsRoutingKey) {}
+        String startedRoutingKey,
+        String finishedRoutingKey) {}

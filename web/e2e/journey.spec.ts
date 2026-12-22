@@ -1,0 +1,99 @@
+import { expect, test, type APIRequestContext } from '@playwright/test';
+
+/** Queues a run through the API and waits for it to finish, for tests that need a report. */
+async function completedRun(request: APIRequestContext): Promise<string> {
+  const created = await request.post('/api/runs', {
+    data: { scenario: 'slow-menu', repeats: 2 },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get(`/api/runs/${id}`);
+        return ((await response.json()) as { status: string }).status;
+      },
+      { timeout: 120_000, intervals: [2000] },
+    )
+    .toBe('COMPLETED');
+
+  return id;
+}
+
+test('measures an interaction and shows the report', async ({ page }) => {
+  await page.goto('/');
+
+  await expect(page.getByRole('heading', { name: 'Measure an interaction' })).toBeVisible();
+
+  const scenario = page.getByLabel('Page and interaction');
+  await expect(scenario).toBeVisible();
+  await scenario.selectOption('slow-menu');
+  await page.getByLabel('Repeats').fill('2');
+
+  await page.getByRole('button', { name: 'Measure it' }).click();
+
+  // The form hands over to the report page for the new run.
+  await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+
+  // Live status arrives over SSE, with no reload and no polling by the page.
+  await expect(
+    page.getByRole('heading', { name: /Waiting for a worker|Measuring now/ }),
+  ).toBeVisible();
+
+  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible({
+    timeout: 120_000,
+  });
+
+  await expect(page.getByText(/median over 2 runs/)).toBeVisible();
+  await expect(page.getByText('openMenu')).toBeVisible();
+  await expect(page.getByText('/slow-menu/menu.js')).toBeVisible();
+
+  // Both layout-shift numbers, with the explanation of why they disagree.
+  await expect(page.getByRole('heading', { name: 'Layout shift' })).toBeVisible();
+  await expect(page.getByText(/These disagree on purpose/)).toBeVisible();
+
+  // The number is never presented as INP, and the page says so outright.
+  await expect(page.getByRole('heading', { name: /INP/ })).toHaveCount(0);
+  await expect(page.getByRole('contentinfo')).toContainText('not INP');
+});
+
+test('renders a finished report on the server, without JavaScript', async ({ browser, request }) => {
+  const id = await completedRun(request);
+
+  // Proves the report route really is server-rendered: a shared link has to be readable
+  // before any JavaScript runs.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`/runs/${id}`);
+
+  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible();
+  await expect(page.getByText(/median over 2 runs/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Scripts responsible' })).toBeVisible();
+
+  await context.close();
+});
+
+test('lists recent runs and links to their reports', async ({ page, request }) => {
+  const id = await completedRun(request);
+
+  await page.goto('/runs');
+  await expect(page.getByRole('heading', { name: 'Recent runs' })).toBeVisible();
+
+  const row = page.getByRole('row').filter({ hasText: 'slow-menu' }).first();
+  await expect(row).toBeVisible();
+
+  await page.getByRole('link', { name: 'slow-menu' }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/runs/[0-9a-f-]{36}$`));
+  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible();
+  expect(id).toMatch(/[0-9a-f-]{36}/);
+});
+
+test('refuses a scenario that is not on the allow-list', async ({ request }) => {
+  const response = await request.post('/api/runs', { data: { scenario: 'https://example.com' } });
+
+  expect(response.status()).toBe(400);
+  const body = (await response.json()) as { message: string; allowed: string[] };
+  expect(body.message).toContain('Unknown scenario');
+  expect(body.allowed).toContain('slow-menu');
+});

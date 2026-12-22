@@ -178,6 +178,81 @@ class RunApiIntegrationTest {
         });
     }
 
+    @Test
+    void marksTheRunRunningWhenTheWorkerSaysItStarted() {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+
+        publishWorkerEvent(queueProperties.startedRoutingKey(), runId, "started", null, null);
+
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> "RUNNING".equals(getRun(runId).path("status").asString()));
+        assertThat(getRun(runId).path("startedAt").isNull()).isFalse();
+    }
+
+    @Test
+    void ignoresAStartedEventForAnAlreadyFinishedRun() {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+        publishWorkerResult(runId, "completed", reportJson(208.0), null);
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
+
+        publishWorkerEvent(queueProperties.startedRoutingKey(), runId, "started", null, null);
+
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(10))
+                .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
+    }
+
+    // ---------- live status over SSE ----------
+
+    @Test
+    void streamsEveryStatusChangeToAWatchingBrowser() throws Exception {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+
+        try (var stream = openEventStream(runId)) {
+            // The stream opens with the run's current state, so there is no gap between
+            // a client's initial fetch and its first event.
+            assertThat(stream.nextStatus()).isEqualTo("QUEUED");
+
+            publishWorkerEvent(queueProperties.startedRoutingKey(), runId, "started", null, null);
+            assertThat(stream.nextStatus()).isEqualTo("RUNNING");
+
+            publishWorkerResult(runId, "completed", reportJson(208.0), null);
+            var finished = stream.nextSnapshot();
+            assertThat(finished.path("status").asString()).isEqualTo("COMPLETED");
+            assertThat(finished.path("report").path("summary").path("latencyMs").path("median").asDouble())
+                    .isEqualTo(208.0);
+        }
+    }
+
+    @Test
+    void sendsTheCurrentStateAndClosesForARunThatAlreadyFinished() throws Exception {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+        publishWorkerResult(runId, "completed", reportJson(99.0), null);
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
+
+        try (var stream = openEventStream(runId)) {
+            assertThat(stream.nextStatus()).isEqualTo("COMPLETED");
+            // Nothing is left open for a run that can never change again.
+            assertThat(stream.endOfStream()).isTrue();
+        }
+    }
+
+    @Test
+    void refusesToStreamAnUnknownRun() throws Exception {
+        var response = java.net.http.HttpClient.newHttpClient().send(
+                java.net.http.HttpRequest.newBuilder(
+                                java.net.URI.create("http://localhost:" + port + "/api/runs/" + UUID.randomUUID() + "/events"))
+                        .header("Accept", "text/event-stream")
+                        .build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(404);
+    }
+
     // ---------- listing and catalog ----------
 
     @Test
@@ -249,6 +324,12 @@ class RunApiIntegrationTest {
      * Java type header, so the listener has to infer the type from its own signature.
      */
     private void publishWorkerResult(UUID runId, String status, JsonNode report, String error) {
+        publishWorkerEvent(queueProperties.finishedRoutingKey(), runId, status, report, error);
+    }
+
+    /** Sends a status change exactly the way the Node worker sends it. */
+    private void publishWorkerEvent(
+            String routingKey, UUID runId, String status, JsonNode report, String error) {
         var payload = new java.util.HashMap<String, Object>();
         payload.put("runId", runId.toString());
         payload.put("status", status);
@@ -259,7 +340,7 @@ class RunApiIntegrationTest {
         properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
         rabbitTemplate.send(
                 queueProperties.exchange(),
-                queueProperties.resultsRoutingKey(),
+                routingKey,
                 new Message(objectMapper.writeValueAsBytes(payload), properties));
     }
 
@@ -275,5 +356,67 @@ class RunApiIntegrationTest {
 
     private JsonNode readJson(String json) {
         return objectMapper.readTree(json);
+    }
+
+    /** Minimal Server-Sent Events reader: collects the JSON payload of each event. */
+    private EventStream openEventStream(UUID runId) throws Exception {
+        var response = java.net.http.HttpClient.newHttpClient().send(
+                java.net.http.HttpRequest.newBuilder(
+                                java.net.URI.create("http://localhost:" + port + "/api/runs/" + runId + "/events"))
+                        .header("Accept", "text/event-stream")
+                        .build(),
+                java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return new EventStream(response.body(), objectMapper);
+    }
+
+    private static final class EventStream implements AutoCloseable {
+        private final java.io.InputStream body;
+        private final java.util.concurrent.BlockingQueue<String> payloads =
+                new java.util.concurrent.LinkedBlockingQueue<>();
+        private final java.util.concurrent.atomic.AtomicBoolean ended =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        private final ObjectMapper mapper;
+        private final Thread reader;
+
+        EventStream(java.io.InputStream body, ObjectMapper mapper) {
+            this.body = body;
+            this.mapper = mapper;
+            this.reader = Thread.ofVirtual().start(() -> {
+                try (var lines = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(body, java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = lines.readLine()) != null) {
+                        if (line.startsWith("data:")) {
+                            payloads.add(line.substring(5).trim());
+                        }
+                    }
+                } catch (java.io.IOException e) {
+                    // The stream closed; endOfStream reports it.
+                } finally {
+                    ended.set(true);
+                }
+            });
+        }
+
+        JsonNode nextSnapshot() throws InterruptedException {
+            var payload = payloads.poll(20, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(payload).as("an event should have arrived").isNotNull();
+            return mapper.readTree(payload);
+        }
+
+        String nextStatus() throws InterruptedException {
+            return nextSnapshot().path("status").asString();
+        }
+
+        boolean endOfStream() throws InterruptedException {
+            reader.join(java.time.Duration.ofSeconds(10));
+            return ended.get();
+        }
+
+        @Override
+        public void close() throws java.io.IOException {
+            body.close();
+        }
     }
 }
