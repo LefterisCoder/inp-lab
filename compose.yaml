@@ -1,0 +1,94 @@
+# Local development stack: docker compose up --build
+#
+# Credentials below are local-only defaults. Override them with a .env file (see
+# .env.example); nothing here is used for deployment.
+
+name: inp-lab
+
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-inplab}
+      POSTGRES_USER: ${POSTGRES_USER:-inplab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-inplab-local-dev}
+    # Bound to loopback on a non-default port so it cannot clash with another
+    # project's Postgres already using 5432.
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      # Postgres 18+ images store data in a major-version subdirectory and expect the
+      # mount one level up, at /var/lib/postgresql. Mounting the old
+      # /var/lib/postgresql/data path makes the container refuse to start.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-inplab} -d ${POSTGRES_DB:-inplab}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4.4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-inplab}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-inplab-local-dev}
+    # Only the management UI is published; AMQP stays on the internal network.
+    ports:
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./api
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-inplab}
+      DATABASE_USER: ${POSTGRES_USER:-inplab}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-inplab-local-dev}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-inplab}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-inplab-local-dev}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./runner
+    # The runner image's entrypoint is the CLI; the worker is the same code driven by
+    # the queue instead of by arguments.
+    entrypoint: ["node", "src/worker.ts"]
+    init: true
+    user: pwuser
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-inplab}:${RABBITMQ_PASSWORD:-inplab-local-dev}@rabbitmq:5672
+    # Chromium keeps its own sandbox. Dropping every capability means Docker's default
+    # seccomp profile would block the user namespace the sandbox needs, so the profile
+    # from runner/docker re-allows exactly clone, unshare and chroot. Never privileged.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./runner/docker/seccomp-chromium.json
+    # Chromium crashes on the default 64MB /dev/shm.
+    shm_size: 1gb
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  db-data:

@@ -33,6 +33,7 @@ Options:
   --out <path>         write the JSON report to this path
   --json               print the JSON report to stdout
   --list               list scenarios and throttling profiles
+  --catalog            print the scenarios and profiles as JSON
   --help               show this message
 `;
 
@@ -47,6 +48,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       out: { type: 'string' },
       json: { type: 'boolean' },
       list: { type: 'boolean' },
+      catalog: { type: 'boolean' },
       help: { type: 'boolean' },
     },
     allowPositionals: false,
@@ -58,6 +60,12 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
   if (values.list) {
     process.stdout.write(listing());
+    return 0;
+  }
+  if (values.catalog) {
+    // Machine-readable twin of --list. The compose smoke test compares this against the
+    // API's /api/scenarios so the two allow-lists cannot drift apart unnoticed.
+    process.stdout.write(`${JSON.stringify(catalog(), null, 2)}\n`);
     return 0;
   }
 
@@ -108,6 +116,13 @@ export async function main(argv: readonly string[]): Promise<number> {
   } finally {
     await server.close();
   }
+}
+
+function catalog() {
+  return {
+    scenarios: SCENARIOS.map(({ name, title, expectation }) => ({ name, title, expectation })),
+    throttling: THROTTLING_PROFILES.map(({ name, description }) => ({ name, description })),
+  };
 }
 
 function listing(): string {

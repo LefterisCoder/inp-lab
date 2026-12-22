@@ -1,0 +1,279 @@
+package dev.inplab.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import dev.inplab.api.messaging.QueueProperties;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.client.RestClient;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.rabbitmq.RabbitMQContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class RunApiIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.7");
+
+    @Container
+    @ServiceConnection
+    static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.4-management-alpine");
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    RabbitTemplate rabbitTemplate;
+
+    @Autowired
+    QueueProperties queueProperties;
+
+    @Autowired
+    ObjectMapper objectMapper;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    RestClient client;
+
+    @BeforeEach
+    void setUp() {
+        client = RestClient.builder().baseUrl("http://localhost:" + port).build();
+        jdbc.sql("DELETE FROM runs").update();
+        drainRunsQueue();
+    }
+
+    // ---------- creating runs ----------
+
+    @Test
+    void acceptsARunAndPutsAJobOnTheQueue() {
+        var created = postRun(Map.of("scenario", "slow-menu"));
+
+        assertThat(created.path("status").asString()).isEqualTo("QUEUED");
+        assertThat(created.path("scenario").asString()).isEqualTo("slow-menu");
+        assertThat(created.path("throttling").asString()).isEqualTo("mobile-slow-4g");
+        assertThat(created.path("repeats").asInt()).isEqualTo(5);
+        assertThat(created.path("report").isNull()).isTrue();
+
+        var job = receiveJob();
+        assertThat(job.path("runId").asString()).isEqualTo(created.path("id").asString());
+        assertThat(job.path("scenario").asString()).isEqualTo("slow-menu");
+        assertThat(job.path("repeats").asInt()).isEqualTo(5);
+    }
+
+    @Test
+    void honoursAnExplicitThrottlingProfileAndRepeatCount() {
+        var created = postRun(Map.of("scenario", "fast-menu", "throttling", "none", "repeats", 3));
+        assertThat(created.path("throttling").asString()).isEqualTo("none");
+        assertThat(created.path("repeats").asInt()).isEqualTo(3);
+    }
+
+    // ---------- rejecting input ----------
+
+    @Test
+    void rejectsAScenarioThatIsNotOnTheAllowList() {
+        var response = client.post().uri("/api/runs")
+                .header("content-type", "application/json")
+                .body(Map.of("scenario", "https://example.com"))
+                .retrieve().onStatus(status -> true, (req, res) -> {})
+                .toEntity(String.class);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).contains("slow-menu").contains("Unknown scenario");
+    }
+
+    @Test
+    void rejectsAnUnknownThrottlingProfile() {
+        assertThat(postExpectingStatus(Map.of("scenario", "slow-menu", "throttling", "turbo")).value())
+                .isEqualTo(400);
+    }
+
+    @Test
+    void rejectsARepeatCountOutsideTheAllowedRange() {
+        assertThat(postExpectingStatus(Map.of("scenario", "slow-menu", "repeats", 99)).value()).isEqualTo(400);
+        assertThat(postExpectingStatus(Map.of("scenario", "slow-menu", "repeats", 0)).value()).isEqualTo(400);
+    }
+
+    @Test
+    void rejectsAMissingScenario() {
+        assertThat(postExpectingStatus(Map.of("repeats", 3)).value()).isEqualTo(400);
+    }
+
+    @Test
+    void returnsNotFoundForAnUnknownRun() {
+        var response = client.get().uri("/api/runs/" + UUID.randomUUID())
+                .retrieve().onStatus(status -> true, (req, res) -> {})
+                .toEntity(String.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(404);
+    }
+
+    // ---------- results coming back from the worker ----------
+
+    @Test
+    void storesTheReportWhenTheWorkerCompletesARun() {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+
+        publishWorkerResult(runId, "completed", reportJson(208.0), null);
+
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            var run = getRun(runId);
+            assertThat(run.path("status").asString()).isEqualTo("COMPLETED");
+            assertThat(run.path("report").path("summary").path("latencyMs").path("median").asDouble())
+                    .isEqualTo(208.0);
+            assertThat(run.path("finishedAt").isNull()).isFalse();
+        });
+    }
+
+    @Test
+    void marksTheRunFailedWhenTheWorkerReportsAFailure() {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+
+        publishWorkerResult(runId, "failed", null, "Chromium sandboxing failed");
+
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            var run = getRun(runId);
+            assertThat(run.path("status").asString()).isEqualTo("FAILED");
+            assertThat(run.path("error").asString()).contains("sandboxing failed");
+        });
+    }
+
+    @Test
+    void ignoresADuplicateResultSoRedeliveryIsHarmless() {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+
+        publishWorkerResult(runId, "completed", reportJson(208.0), null);
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
+
+        // A redelivered result must not overwrite the report or flip the status.
+        publishWorkerResult(runId, "failed", null, "late duplicate");
+
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            var run = getRun(runId);
+            assertThat(run.path("status").asString()).isEqualTo("COMPLETED");
+            assertThat(run.path("report").path("summary").path("latencyMs").path("median").asDouble())
+                    .isEqualTo(208.0);
+        });
+    }
+
+    // ---------- listing and catalog ----------
+
+    @Test
+    void listsRecentRunsWithTheirMedianButWithoutTheWholeReport() {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+        publishWorkerResult(runId, "completed", reportJson(208.0), null);
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
+
+        var list = readJson(client.get().uri("/api/runs?limit=10").retrieve().body(String.class));
+        assertThat(list.isArray()).isTrue();
+        assertThat(list.get(0).path("medianLatencyMs").asDouble()).isEqualTo(208.0);
+        assertThat(list.get(0).has("report")).isFalse();
+    }
+
+    @Test
+    void exposesTheScenariosTheUiWillOffer() {
+        var catalog = readJson(client.get().uri("/api/scenarios").retrieve().body(String.class));
+        assertThat(catalog.path("scenarios")).hasSize(3);
+        assertThat(catalog.path("defaultThrottling").asString()).isEqualTo("mobile-slow-4g");
+        assertThat(catalog.path("scenarios").valueStream().map(node -> node.path("name").asString()))
+                .containsExactly("slow-menu", "fast-menu", "late-shift");
+    }
+
+    @Test
+    void reportsItselfHealthy() {
+        var health = readJson(client.get().uri("/actuator/health").retrieve().body(String.class));
+        assertThat(health.path("status").asString()).isEqualTo("UP");
+    }
+
+    // ---------- helpers ----------
+
+    private JsonNode postRun(Map<String, Object> body) {
+        return readJson(client.post().uri("/api/runs")
+                .header("content-type", "application/json")
+                .body(body)
+                .retrieve()
+                .body(String.class));
+    }
+
+    private HttpStatusCode postExpectingStatus(Map<String, Object> body) {
+        return client.post().uri("/api/runs")
+                .header("content-type", "application/json")
+                .body(body)
+                .retrieve().onStatus(status -> true, (req, res) -> {})
+                .toEntity(String.class)
+                .getStatusCode();
+    }
+
+    private JsonNode getRun(UUID id) {
+        return readJson(client.get().uri("/api/runs/" + id).retrieve().body(String.class));
+    }
+
+    private JsonNode receiveJob() {
+        var message = rabbitTemplate.receive(queueProperties.runs(), 10_000);
+        assertThat(message).as("a job should have been queued").isNotNull();
+        return objectMapper.readTree(message.getBody());
+    }
+
+    private void drainRunsQueue() {
+        while (rabbitTemplate.receive(queueProperties.runs(), 50) != null) {
+            // Left over from a previous test.
+        }
+    }
+
+    /**
+     * Sends exactly what the Node worker sends: plain JSON with a content type and no
+     * Java type header, so the listener has to infer the type from its own signature.
+     */
+    private void publishWorkerResult(UUID runId, String status, JsonNode report, String error) {
+        var payload = new java.util.HashMap<String, Object>();
+        payload.put("runId", runId.toString());
+        payload.put("status", status);
+        payload.put("report", report);
+        payload.put("error", error);
+
+        var properties = new MessageProperties();
+        properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        rabbitTemplate.send(
+                queueProperties.exchange(),
+                queueProperties.resultsRoutingKey(),
+                new Message(objectMapper.writeValueAsBytes(payload), properties));
+    }
+
+    private JsonNode reportJson(double median) {
+        return readJson("""
+                {
+                  "reportVersion": 1,
+                  "metric": {"id": "lab-interaction-latency", "label": "lab interaction latency"},
+                  "summary": {"repeats": 5, "latencyMs": {"median": %s, "min": %s, "max": %s, "p75": %s}}
+                }
+                """.formatted(median, median, median, median));
+    }
+
+    private JsonNode readJson(String json) {
+        return objectMapper.readTree(json);
+    }
+}

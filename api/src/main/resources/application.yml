@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: inp-lab-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:55432/inplab}
+    username: ${DATABASE_USER:inplab}
+    password: ${DATABASE_PASSWORD:inplab-local-dev}
+    hikari:
+      maximum-pool-size: 10
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:inplab}
+    password: ${RABBITMQ_PASSWORD:inplab-local-dev}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+inplab:
+  queue:
+    exchange: inp-lab
+    runs: inp-lab.runs
+    results: inp-lab.results
+    dead-letter-exchange: inp-lab.dlx
+    dead-letter: inp-lab.runs.dlq
+    runs-routing-key: run.requested
+    results-routing-key: run.completed
+  # A run that never reports back is eventually given up on by the API.
+  run-timeout: 10m
+
+logging:
+  level:
+    dev.inplab: INFO

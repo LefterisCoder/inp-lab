@@ -13,9 +13,11 @@
     "test:browser": "vitest run --project=browser",
     "test:all": "vitest run",
     "scenario": "node src/cli.ts",
-    "seccomp": "node docker/build-seccomp.mjs"
+    "seccomp": "node docker/build-seccomp.mjs",
+    "worker": "node src/worker.ts"
   },
   "dependencies": {
+    "amqplib": "^2.4.4",
     "playwright": "1.66.1",
     "zod": "4.6.7"
   },

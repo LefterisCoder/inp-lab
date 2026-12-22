@@ -1,0 +1,192 @@
+import {
+  connect,
+  type Channel,
+  type ConsumeMessage,
+  type RecoveringChannelModel,
+} from 'amqplib';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describeError, runJobSchema, type RunJob, type RunResult } from './messages.ts';
+import { measureScenario } from './measure.ts';
+import { buildReport } from './report.ts';
+import { findScenario } from './scenarios.ts';
+import { startFixtureServer, type FixtureServer } from './server.ts';
+import { findThrottling } from './throttling.ts';
+
+const config = {
+  url: process.env['RABBITMQ_URL'] ?? 'amqp://inplab:inplab-local-dev@localhost:5672',
+  exchange: process.env['INPLAB_EXCHANGE'] ?? 'inp-lab',
+  runsQueue: process.env['INPLAB_RUNS_QUEUE'] ?? 'inp-lab.runs',
+  resultsQueue: process.env['INPLAB_RESULTS_QUEUE'] ?? 'inp-lab.results',
+  resultsRoutingKey: process.env['INPLAB_RESULTS_ROUTING_KEY'] ?? 'run.completed',
+  runsRoutingKey: process.env['INPLAB_RUNS_ROUTING_KEY'] ?? 'run.requested',
+  deadLetterExchange: process.env['INPLAB_DLX'] ?? 'inp-lab.dlx',
+  deadLetterQueue: process.env['INPLAB_DLQ'] ?? 'inp-lab.runs.dlq',
+  warmups: Number(process.env['INPLAB_WARMUPS'] ?? '1'),
+};
+
+function log(message: string, extra: Record<string, unknown> = {}): void {
+  process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), message, ...extra })}\n`);
+}
+
+export async function startWorker(): Promise<void> {
+  const server = await startFixtureServer();
+  log('fixture server listening', { origin: server.origin });
+
+  // Recovery handles a broker that is slower to start than this worker.
+  const connection = await connect(config.url, {
+    recovery: { initialDelay: 500, maxDelay: 10_000, factor: 2 },
+  });
+  connection.on('error', (error: unknown) => log('connection error', { error: describeError(error) }));
+  log('connected to the broker');
+
+  const channel = await assertTopology(connection);
+  // One measurement at a time per worker: anything more would share the throttled CPU
+  // budget between pages and make every number meaningless.
+  await channel.prefetch(1);
+
+  let inFlight: Promise<void> = Promise.resolve();
+
+  const { consumerTag } = await channel.consume(config.runsQueue, (message) => {
+    if (message === null) return;
+    inFlight = inFlight.then(() => handleMessage(channel, server, message));
+  });
+  log('waiting for jobs', { queue: config.runsQueue, consumerTag });
+
+  await new Promise<void>((resolveShutdown) => {
+    const shutdown = (signal: string) => {
+      log('shutting down', { signal });
+      void (async () => {
+        try {
+          await channel.cancel(consumerTag);
+          await inFlight;
+          await channel.close();
+          await connection.close();
+        } catch (error) {
+          log('error while shutting down', { error: describeError(error) });
+        }
+        await server.close();
+        resolveShutdown();
+      })();
+    };
+    process.once('SIGTERM', () => shutdown('SIGTERM'));
+    process.once('SIGINT', () => shutdown('SIGINT'));
+  });
+}
+
+/**
+ * Declares the same topology the API declares in RabbitConfig.java. Both sides asserting
+ * it is ordinary AMQP practice and means neither has to start first; if the definitions
+ * ever disagree, RabbitMQ rejects the second one loudly with PRECONDITION_FAILED rather
+ * than failing quietly. The compose smoke test exercises both orders.
+ */
+async function assertTopology(connection: RecoveringChannelModel): Promise<Channel> {
+  const channel = await connection.createChannel();
+  // amqplib surfaces channel faults as an 'error' event; without a listener Node exits.
+  channel.on('error', (error: unknown) => log('channel error', { error: describeError(error) }));
+
+  await channel.assertExchange(config.exchange, 'topic', { durable: true, autoDelete: false });
+  await channel.assertExchange(config.deadLetterExchange, 'fanout', { durable: true, autoDelete: false });
+
+  await channel.assertQueue(config.runsQueue, {
+    durable: true,
+    arguments: { 'x-dead-letter-exchange': config.deadLetterExchange },
+  });
+  await channel.assertQueue(config.resultsQueue, { durable: true });
+  await channel.assertQueue(config.deadLetterQueue, { durable: true });
+
+  await channel.bindQueue(config.runsQueue, config.exchange, config.runsRoutingKey);
+  await channel.bindQueue(config.resultsQueue, config.exchange, config.resultsRoutingKey);
+  await channel.bindQueue(config.deadLetterQueue, config.deadLetterExchange, '');
+
+  return channel;
+}
+
+async function handleMessage(
+  channel: Channel,
+  server: FixtureServer,
+  message: ConsumeMessage,
+): Promise<void> {
+  const parsed = parseJob(message);
+  if (!parsed.ok) {
+    // Malformed beyond repair: redelivering it would fail identically, so dead-letter it.
+    log('rejected a malformed job', { error: parsed.error });
+    channel.nack(message, false, false);
+    return;
+  }
+
+  const job = parsed.job;
+  try {
+    const result = await runJob(job, server);
+    publish(channel, result);
+  } catch (error) {
+    log('run failed', { runId: job.runId, error: describeError(error) });
+    publish(channel, { runId: job.runId, status: 'failed', error: describeError(error) });
+  }
+  channel.ack(message);
+}
+
+function parseJob(message: ConsumeMessage): { ok: true; job: RunJob } | { ok: false; error: string } {
+  try {
+    const parsed = runJobSchema.safeParse(JSON.parse(message.content.toString('utf8')));
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') };
+    }
+    return { ok: true, job: parsed.data };
+  } catch (error) {
+    return { ok: false, error: describeError(error) };
+  }
+}
+
+async function runJob(job: RunJob, server: FixtureServer): Promise<RunResult> {
+  // Unknown names mean the API's allow-list has drifted from the runner's. Report that
+  // back as a failed run so it surfaces immediately instead of timing out.
+  const scenario = findScenario(job.scenario);
+  const throttling = findThrottling(job.throttling);
+
+  log('starting run', { runId: job.runId, scenario: scenario.name, throttling: throttling.name });
+  const startedAt = Date.now();
+
+  const outcome = await measureScenario({
+    scenario,
+    throttling,
+    origin: server.origin,
+    repeats: job.repeats,
+    warmups: config.warmups,
+  });
+
+  const report = buildReport({ scenario, throttling, ...outcome });
+  log('finished run', {
+    runId: job.runId,
+    tookMs: Date.now() - startedAt,
+    medianLatencyMs: report.summary.latencyMs?.median ?? null,
+  });
+
+  return { runId: job.runId, status: 'completed', report };
+}
+
+function publish(channel: Channel, result: RunResult): void {
+  channel.publish(
+    config.exchange,
+    config.resultsRoutingKey,
+    Buffer.from(JSON.stringify(result), 'utf8'),
+    { contentType: 'application/json', persistent: true },
+  );
+}
+
+function invokedDirectly(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  try {
+    return realpathSync(entry) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
+  startWorker().catch((error: unknown) => {
+    log('worker stopped', { error: describeError(error) });
+    process.exitCode = 1;
+  });
+}

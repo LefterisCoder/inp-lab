@@ -1,0 +1,115 @@
+package dev.inplab.api.runs;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class RunRepository {
+
+    private final JdbcClient jdbc;
+
+    RunRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public void insert(Run run) {
+        jdbc.sql("""
+                INSERT INTO runs (id, scenario, throttling, repeats, status, created_at)
+                VALUES (:id, :scenario, :throttling, :repeats, :status, :createdAt)
+                """)
+                .param("id", run.id())
+                .param("scenario", run.scenario())
+                .param("throttling", run.throttling())
+                .param("repeats", run.repeats())
+                .param("status", run.status().name())
+                .param("createdAt", java.sql.Timestamp.from(run.createdAt()))
+                .update();
+    }
+
+    public Optional<Run> find(UUID id) {
+        return jdbc.sql("SELECT * FROM runs WHERE id = :id")
+                .param("id", id)
+                .query(RunRepository::mapRun)
+                .optional();
+    }
+
+    public List<Run> findRecent(int limit) {
+        return jdbc.sql("SELECT * FROM runs ORDER BY created_at DESC LIMIT :limit")
+                .param("limit", limit)
+                .query(RunRepository::mapRun)
+                .list();
+    }
+
+    /** Only moves a run forward from QUEUED, so a redelivered job cannot restart it. */
+    public boolean markRunning(UUID id) {
+        return jdbc.sql("""
+                UPDATE runs SET status = 'RUNNING', started_at = now()
+                WHERE id = :id AND status = 'QUEUED'
+                """)
+                .param("id", id)
+                .update() == 1;
+    }
+
+    /**
+     * Terminal updates are guarded on a non-terminal status, which makes them idempotent:
+     * RabbitMQ can deliver the same result twice and the second one is a no-op.
+     */
+    public boolean markCompleted(UUID id, String reportJson) {
+        return jdbc.sql("""
+                UPDATE runs
+                SET status = 'COMPLETED', report = CAST(:report AS jsonb), finished_at = now()
+                WHERE id = :id AND status IN ('QUEUED', 'RUNNING')
+                """)
+                .param("id", id)
+                .param("report", reportJson)
+                .update() == 1;
+    }
+
+    public boolean markFailed(UUID id, String reason) {
+        return jdbc.sql("""
+                UPDATE runs
+                SET status = 'FAILED', error_message = :reason, finished_at = now()
+                WHERE id = :id AND status IN ('QUEUED', 'RUNNING')
+                """)
+                .param("id", id)
+                .param("reason", reason)
+                .update() == 1;
+    }
+
+    /** Fails runs that were accepted but never reported back, so nothing hangs forever. */
+    public int failStaleRuns(Instant cutoff, String reason) {
+        return jdbc.sql("""
+                UPDATE runs
+                SET status = 'FAILED', error_message = :reason, finished_at = now()
+                WHERE status IN ('QUEUED', 'RUNNING') AND created_at < :cutoff
+                """)
+                .param("reason", reason)
+                .param("cutoff", java.sql.Timestamp.from(cutoff))
+                .update();
+    }
+
+    private static Run mapRun(ResultSet rs, int rowNum) throws SQLException {
+        return new Run(
+                rs.getObject("id", UUID.class),
+                rs.getString("scenario"),
+                rs.getString("throttling"),
+                rs.getInt("repeats"),
+                RunStatus.valueOf(rs.getString("status")),
+                rs.getString("report"),
+                rs.getString("error_message"),
+                instant(rs, "created_at"),
+                instant(rs, "started_at"),
+                instant(rs, "finished_at"));
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        var timestamp = rs.getTimestamp(column);
+        return timestamp == null ? null : timestamp.toInstant();
+    }
+}

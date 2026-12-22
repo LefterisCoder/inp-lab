@@ -142,6 +142,21 @@ The fix is to permit that kernel feature (`sudo sysctl -w
 kernel.apparmor_restrict_unprivileged_userns=0`), which is what CI does for the host-based
 browser tests. The sandbox itself is never turned off.
 
+## Worker mode
+
+The same code also runs as a queue worker for the API, measuring jobs instead of taking
+command-line arguments:
+
+```sh
+npm run worker                      # needs RabbitMQ; see the root README
+```
+
+The worker takes one job at a time (`prefetch(1)`), because concurrent measurements would
+share the throttled CPU budget. It declares the same RabbitMQ topology the API declares, so
+neither service has to start first. A job whose scenario name it does not recognise comes
+back to the API as a failed run with a reason, rather than disappearing into the
+dead-letter queue — that way an allow-list that has drifted shows up immediately.
+
 ## Tests
 
 ```sh
