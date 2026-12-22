@@ -51,6 +51,18 @@ jobs:
           cache: npm
           cache-dependency-path: runner/package-lock.json
       - run: npm ci
+
+      - name: Permit the user namespaces Chromium's sandbox needs
+        # Ubuntu 24.04 runners ship kernel.apparmor_restrict_unprivileged_userns=1, which
+        # stops Chromium creating the user namespace its sandbox is built on, so a
+        # sandboxed launch on the bare runner fails with "No usable sandbox!".
+        # This permits that kernel feature on an ephemeral CI VM. It does NOT disable
+        # Chromium's sandbox, which stays on; the container job needs no such change,
+        # because the shipped image gets its namespace through the seccomp profile.
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo "now: $(sysctl -n kernel.apparmor_restrict_unprivileged_userns)"
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Browser tests

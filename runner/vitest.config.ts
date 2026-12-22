@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
@@ -7,6 +7,9 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['tests/**/*.test.ts'],
+          // Without this the glob above also matches *.browser.test.ts, which needs a
+          // real Chromium and must not run in the browser-free job.
+          exclude: [...configDefaults.exclude, 'tests/**/*.browser.test.ts'],
           environment: 'node',
         },
       },

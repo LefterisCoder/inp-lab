@@ -132,6 +132,16 @@ re-allows exactly those three syscalls and nothing else. CI asserts both directi
 scenario runs under the custom profile, and still fails with `No usable sandbox!` under
 Docker's default — so the profile is demonstrably necessary rather than cargo cult.
 
+### Hosts that block user namespaces
+
+Chromium's sandbox is built on unprivileged user namespaces, and some hosts refuse them.
+Ubuntu 24.04 — including GitHub's runners — ships
+`kernel.apparmor_restrict_unprivileged_userns=1`, so a sandboxed Chromium started directly
+on such a host fails with `No usable sandbox!` even though the container above works fine.
+The fix is to permit that kernel feature (`sudo sysctl -w
+kernel.apparmor_restrict_unprivileged_userns=0`), which is what CI does for the host-based
+browser tests. The sandbox itself is never turned off.
+
 ## Tests
 
 ```sh
