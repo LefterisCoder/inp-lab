@@ -2,11 +2,11 @@ import type { Report } from './report.ts';
 
 /** Human-readable summary for the terminal; the JSON report stays the machine contract. */
 export function formatReport(report: Report): string {
-  const { summary, scenario, throttling } = report;
+  const { summary, target, throttling } = report;
   const lines: string[] = [];
 
-  lines.push(`Scenario    ${scenario.name} — ${scenario.title}`);
-  lines.push(`Interaction ${scenario.interaction}`);
+  lines.push(`${target.kind === 'url' ? 'URL        ' : 'Scenario   '} ${target.title}`);
+  lines.push(`Interaction ${target.interaction}`);
   lines.push(`Throttling  ${throttling.name} (CPU ${throttling.cpuRate}x, ${networkLabel(report)})`);
   lines.push(`Chromium    ${report.environment['chromiumVersion']} (sandbox on)`);
   lines.push('');

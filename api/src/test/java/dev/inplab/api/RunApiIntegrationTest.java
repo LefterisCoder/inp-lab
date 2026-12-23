@@ -347,7 +347,7 @@ class RunApiIntegrationTest {
     private JsonNode reportJson(double median) {
         return readJson("""
                 {
-                  "reportVersion": 1,
+                  "reportVersion": 2,
                   "metric": {"id": "lab-interaction-latency", "label": "lab interaction latency"},
                   "summary": {"repeats": 5, "latencyMs": {"median": %s, "min": %s, "max": %s, "p75": %s}}
                 }

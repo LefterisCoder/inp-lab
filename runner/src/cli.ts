@@ -8,6 +8,7 @@ import { formatReport } from './format.ts';
 import { measureScenario } from './measure.ts';
 import { buildReport } from './report.ts';
 import { findScenario, SCENARIO_NAMES, SCENARIOS } from './scenarios.ts';
+import { fixtureTarget } from './targets.ts';
 import { startFixtureServer } from './server.ts';
 import { findThrottling, THROTTLING_NAMES, THROTTLING_PROFILES } from './throttling.ts';
 
@@ -76,20 +77,20 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
   const options = parsed.data;
 
-  const scenario = findScenario(options.scenario);
+  const target = fixtureTarget(findScenario(options.scenario));
   const throttling = findThrottling(options.throttling);
   const server = await startFixtureServer();
 
   try {
     if (!options.json) {
       process.stderr.write(
-        `Running ${scenario.name} under ${throttling.name}: ` +
+        `Running ${options.scenario} under ${throttling.name}: ` +
           `${options.warmups} warm-up + ${options.repeats} measured runs, one at a time.\n`,
       );
     }
 
     const outcome = await measureScenario({
-      scenario,
+      target,
       throttling,
       origin: server.origin,
       repeats: options.repeats,
@@ -101,7 +102,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       },
     });
 
-    const report = buildReport({ scenario, throttling, ...outcome });
+    const report = buildReport({ target, throttling, ...outcome });
     const serialised = `${JSON.stringify(report, null, 2)}\n`;
 
     if (options.out) {

@@ -10,6 +10,7 @@ import { describeError, runJobSchema, type RunEvent, type RunJob } from './messa
 import { measureScenario } from './measure.ts';
 import { buildReport } from './report.ts';
 import { findScenario } from './scenarios.ts';
+import { fixtureTarget } from './targets.ts';
 import { startFixtureServer, type FixtureServer } from './server.ts';
 import { findThrottling } from './throttling.ts';
 
@@ -149,21 +150,21 @@ function parseJob(message: ConsumeMessage): { ok: true; job: RunJob } | { ok: fa
 async function runJob(job: RunJob, server: FixtureServer): Promise<RunEvent> {
   // Unknown names mean the API's allow-list has drifted from the runner's. Report that
   // back as a failed run so it surfaces immediately instead of timing out.
-  const scenario = findScenario(job.scenario);
+  const target = fixtureTarget(findScenario(job.scenario));
   const throttling = findThrottling(job.throttling);
 
-  log('starting run', { runId: job.runId, scenario: scenario.name, throttling: throttling.name });
+  log('starting run', { runId: job.runId, scenario: job.scenario, throttling: throttling.name });
   const startedAt = Date.now();
 
   const outcome = await measureScenario({
-    scenario,
+    target,
     throttling,
     origin: server.origin,
     repeats: job.repeats,
     warmups: config.warmups,
   });
 
-  const report = buildReport({ scenario, throttling, ...outcome });
+  const report = buildReport({ target, throttling, ...outcome });
   log('finished run', {
     runId: job.runId,
     tookMs: Date.now() - startedAt,

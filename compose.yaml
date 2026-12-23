@@ -21,6 +21,7 @@ services:
       # mount one level up, at /var/lib/postgresql. Mounting the old
       # /var/lib/postgresql/data path makes the container refuse to start.
       - db-data:/var/lib/postgresql
+    networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-inplab} -d ${POSTGRES_DB:-inplab}"]
       interval: 5s
@@ -36,6 +37,8 @@ services:
     # Only the management UI is published; AMQP stays on the internal network.
     ports:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    # On both: the API needs it, and so does the worker — but they share nothing else.
+    networks: [backend, jobs]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 5s
@@ -56,6 +59,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-inplab-local-dev}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
+    networks: [backend, edge]
     depends_on:
       db:
         condition: service_healthy
@@ -73,6 +77,10 @@ services:
     user: pwuser
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-inplab}:${RABBITMQ_PASSWORD:-inplab-local-dev}@rabbitmq:5672
+    # Only the job queue is reachable from here. The browser loads pages we do not
+    # control, so it must not share a network with the database, the API or the UI: a
+    # hostile page would otherwise be able to reach them from inside the browser.
+    networks: [jobs]
     # Chromium keeps its own sandbox. Dropping every capability means Docker's default
     # seccomp profile would block the user namespace the sandbox needs, so the profile
     # from runner/docker re-allows exactly clone, unshare and chroot. Never privileged.
@@ -103,10 +111,19 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
     ports:
       - "127.0.0.1:${WEB_PORT:-4200}:4000"
+    networks: [edge]
     depends_on:
       api:
         condition: service_started
     restart: unless-stopped
+
+networks:
+  # db + rabbitmq + api
+  backend:
+  # rabbitmq + worker only, so the browser can reach nothing else
+  jobs:
+  # api + web
+  edge:
 
 volumes:
   db-data:

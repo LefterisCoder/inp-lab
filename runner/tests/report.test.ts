@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildReport, REPORT_VERSION } from '../src/report.ts';
 import { findScenario } from '../src/scenarios.ts';
+import { fixtureTarget, urlTarget } from '../src/targets.ts';
 import { findThrottling } from '../src/throttling.ts';
 import type { RunResult } from '../src/types.ts';
 
@@ -17,7 +18,7 @@ const run = (overrides: Partial<RunResult> = {}): RunResult => ({
 
 const build = (runs: RunResult[]) =>
   buildReport({
-    scenario: findScenario('slow-menu'),
+    target: fixtureTarget(findScenario('slow-menu')),
     throttling: findThrottling('mobile-slow-4g'),
     runs,
     chromiumVersion: '161.0.8219.4',
@@ -25,6 +26,30 @@ const build = (runs: RunResult[]) =>
   });
 
 describe('buildReport', () => {
+  it('describes a fixture target by name', () => {
+    const { target } = build([run()]);
+    expect(target).toMatchObject({ kind: 'fixture', name: 'slow-menu' });
+  });
+
+  it('describes a URL target by its address and selector', () => {
+    const report = buildReport({
+      target: urlTarget(
+        { ok: true, url: 'https://example.com/', hostname: 'example.com', address: '93.184.216.34', port: 443 },
+        '#menu',
+      ),
+      throttling: findThrottling('mobile-slow-4g'),
+      runs: [run()],
+      chromiumVersion: '161.0.0.0',
+      now: new Date('2026-12-23T00:00:00.000Z'),
+    });
+    expect(report.target).toMatchObject({
+      kind: 'url',
+      name: 'example.com',
+      title: 'https://example.com/',
+      interaction: 'tap #menu',
+    });
+  });
+
   it('stamps the report version so the API can store older reports', () => {
     expect(build([run()]).reportVersion).toBe(REPORT_VERSION);
   });

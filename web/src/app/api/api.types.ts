@@ -55,7 +55,7 @@ export interface Report {
   reportVersion: number;
   generatedAt: string;
   metric: { id: string; label: string; note: string };
-  scenario: { name: string; title: string; interaction: string };
+  target: { kind: 'fixture' | 'url'; name: string; title: string; interaction: string };
   throttling: {
     name: string;
     description: string;

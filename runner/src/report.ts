@@ -3,13 +3,16 @@ import { arch, cpus, platform, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { mergeAttributions } from './attribution.ts';
 import { OBSERVABLE_THRESHOLD_MS } from './collect.ts';
-import type { Scenario } from './scenarios.ts';
+import { targetInteraction, targetName, targetTitle, type Target } from './targets.ts';
 import { round, summarise } from './stats.ts';
 import type { ThrottlingProfile } from './throttling.ts';
 import type { RunResult, Summary } from './types.ts';
 
-/** Bump when the shape changes; the API stores reports by this version. */
-export const REPORT_VERSION = 1;
+/**
+ * Bump when the shape changes; the API stores reports by this version.
+ * v2 replaced `scenario` with `target`, which also describes a user-supplied URL.
+ */
+export const REPORT_VERSION = 2;
 
 const ZERO_STATS = { median: 0, min: 0, max: 0, p75: 0 } as const;
 
@@ -21,7 +24,9 @@ export interface Report {
     readonly label: 'lab interaction latency';
     readonly note: string;
   };
-  readonly scenario: {
+  readonly target: {
+    /** "fixture" for a bundled page, "url" for a user-supplied one. */
+    readonly kind: 'fixture' | 'url';
     readonly name: string;
     readonly title: string;
     readonly interaction: string;
@@ -38,7 +43,7 @@ export interface Report {
 }
 
 export interface BuildReportOptions {
-  readonly scenario: Scenario;
+  readonly target: Target;
   readonly throttling: ThrottlingProfile;
   readonly runs: readonly RunResult[];
   readonly chromiumVersion: string;
@@ -46,7 +51,7 @@ export interface BuildReportOptions {
 }
 
 export function buildReport(options: BuildReportOptions): Report {
-  const { scenario, throttling, runs, chromiumVersion } = options;
+  const { target, throttling, runs, chromiumVersion } = options;
   if (runs.length === 0) throw new Error('cannot build a report from zero runs');
 
   return {
@@ -59,10 +64,11 @@ export function buildReport(options: BuildReportOptions): Report {
         'Measured in throttled Chromium in a lab, not collected from real users. ' +
         'It is not INP, which is a field metric gathered from real visits.',
     },
-    scenario: {
-      name: scenario.name,
-      title: scenario.title,
-      interaction: scenario.interaction.label,
+    target: {
+      kind: target.kind,
+      name: targetName(target),
+      title: targetTitle(target),
+      interaction: targetInteraction(target),
     },
     throttling: {
       name: throttling.name,

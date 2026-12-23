@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { measureScenario, type MeasureOutcome } from '../src/measure.ts';
 import { findScenario } from '../src/scenarios.ts';
+import { fixtureTarget } from '../src/targets.ts';
 import { startFixtureServer, type FixtureServer } from '../src/server.ts';
 import { median } from '../src/stats.ts';
 import { findThrottling } from '../src/throttling.ts';
@@ -30,7 +31,7 @@ beforeAll(async () => {
     outcomes.set(
       key,
       await measureScenario({
-        scenario: findScenario(scenarioName),
+        target: fixtureTarget(findScenario(scenarioName)),
         throttling: findThrottling(throttlingName),
         origin: server.origin,
         repeats: REPEATS,
