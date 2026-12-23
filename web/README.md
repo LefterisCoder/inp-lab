@@ -35,7 +35,7 @@ npm run e2e     # Playwright journey tests; needs the full stack running
 
 | Route | Render mode | What it does |
 |---|---|---|
-| `/` | Client | The form. Scenarios come from `/api/scenarios`, so the allow-list is never duplicated here. |
+| `/` | Client | The form: a bundled scenario, or any public URL plus the element to tap. Scenarios come from `/api/scenarios`, so the allow-list is never duplicated here. |
 | `/runs/:id` | **Server** | The report, plus live status while the run is still going. |
 | `/runs` | Server | Recent runs with their medians. |
 
@@ -57,6 +57,18 @@ early transition could be missed.
   change that happened while it was down would be missed, so the page refetches.
 - **Polling stays the fallback.** `GET /api/runs/{id}` is always authoritative, which is
   what makes the API's in-memory stream registry safe for a single instance.
+
+## While a run is measuring
+
+The loading screen is a checklist of what the worker is doing, and the step it is on comes
+from real progress events, never a timer. Until the first event arrives — the opening
+seconds, or a page loaded mid-run, since progress is live-only — it stays on the first
+step rather than claiming repeats are finished.
+
+Underneath it rotates facts about INP. They are deliberately about the **field metric**,
+and each one sits above a line repeating that this run reports lab interaction latency
+instead. The panel is not a live region: announcing a new fact every nine seconds would
+talk over the run's actual progress, and rotation stops entirely under reduced motion.
 
 ## Things worth knowing
 

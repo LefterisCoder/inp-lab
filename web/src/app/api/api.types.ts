@@ -83,7 +83,9 @@ export interface RunProgress {
 
 export interface Run {
   id: string;
-  scenario: string;
+  scenario: string | null;
+  url: string | null;
+  selector: string | null;
   throttling: string;
   repeats: number;
   status: RunStatus;
@@ -97,7 +99,9 @@ export interface Run {
 
 export interface RunRow {
   id: string;
-  scenario: string;
+  scenario: string | null;
+  url: string | null;
+  label: string;
   throttling: string;
   repeats: number;
   status: RunStatus;
@@ -107,7 +111,9 @@ export interface RunRow {
 }
 
 export interface CreateRun {
-  scenario: string;
+  scenario?: string;
+  url?: string;
+  selector?: string;
   throttling?: string;
   repeats?: number;
 }

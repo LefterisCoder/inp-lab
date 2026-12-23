@@ -87,6 +87,70 @@ class RunApiIntegrationTest {
         assertThat(created.path("repeats").asInt()).isEqualTo(3);
     }
 
+    @Test
+    void acceptsAUrlWithASelectorAndQueuesIt() {
+        var created = postRun(Map.of(
+                "url", "https://93.184.216.34/pricing",
+                "selector", "#menu-toggle",
+                "repeats", 3));
+
+        assertThat(created.path("status").asString()).isEqualTo("QUEUED");
+        assertThat(created.path("url").asString()).isEqualTo("https://93.184.216.34/pricing");
+        assertThat(created.path("selector").asString()).isEqualTo("#menu-toggle");
+        assertThat(created.path("scenario").isNull()).isTrue();
+
+        var job = receiveJob();
+        assertThat(job.path("url").asString()).isEqualTo("https://93.184.216.34/pricing");
+        assertThat(job.path("selector").asString()).isEqualTo("#menu-toggle");
+        assertThat(job.path("scenario").isNull()).isTrue();
+    }
+
+    @Test
+    void refusesAUrlOnAPrivateAddressWithoutWakingAWorker() {
+        var response = postExpectingBody(Map.of("url", "http://169.254.169.254/", "selector", "#x"));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).contains("cloud metadata");
+        // Nothing may have been queued: refusing must not cost a worker.
+        assertThat(rabbitTemplate.receive(queueProperties.runs(), 300)).isNull();
+    }
+
+    @Test
+    void refusesAUrlWithNoSelector() {
+        var response = postExpectingBody(Map.of("url", "https://93.184.216.34/"));
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).contains("CSS selector");
+    }
+
+    @Test
+    void refusesBothAScenarioAndAUrlAtOnce() {
+        var response = postExpectingBody(
+                Map.of("scenario", "slow-menu", "url", "https://93.184.216.34/", "selector", "#x"));
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).contains("not both");
+    }
+
+    @Test
+    void refusesARunNamingNeither() {
+        var response = postExpectingBody(Map.of("repeats", 3));
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).contains("scenario name or a URL");
+    }
+
+    @Test
+    void labelsAUrlRunByItsAddressInTheListing() {
+        var created = postRun(Map.of("url", "https://93.184.216.34/pricing", "selector", "#menu"));
+        receiveJob();
+        publishWorkerResult(
+                UUID.fromString(created.path("id").asString()), "completed", reportJson(208.0), null);
+
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            var list = readJson(client.get().uri("/api/runs?limit=5").retrieve().body(String.class));
+            assertThat(list.get(0).path("label").asString()).isEqualTo("https://93.184.216.34/pricing");
+            assertThat(list.get(0).path("scenario").isNull()).isTrue();
+        });
+    }
+
     // ---------- rejecting input ----------
 
     @Test
@@ -332,6 +396,14 @@ class RunApiIntegrationTest {
                 .body(body)
                 .retrieve()
                 .body(String.class));
+    }
+
+    private org.springframework.http.ResponseEntity<String> postExpectingBody(Map<String, Object> body) {
+        return client.post().uri("/api/runs")
+                .header("content-type", "application/json")
+                .body(body)
+                .retrieve().onStatus(status -> true, (req, res) -> {})
+                .toEntity(String.class);
     }
 
     private HttpStatusCode postExpectingStatus(Map<String, Object> body) {

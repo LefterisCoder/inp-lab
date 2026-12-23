@@ -13,18 +13,55 @@
   </div>
 } @else if (catalog.value(); as options) {
   <form class="card" (ngSubmit)="submit()">
-    <div class="field">
-      <label for="scenario">Page and interaction</label>
-      <select id="scenario" name="scenario" [ngModel]="chosenScenario()"
-              (ngModelChange)="scenario.set($event)">
-        @for (option of options.scenarios; track option.name) {
-          <option [value]="option.name">{{ option.title }}</option>
-        }
-      </select>
-      @if (expectationFor(chosenScenario()); as expectation) {
-        <p class="hint">{{ expectation }}</p>
-      }
+    <div class="field" role="radiogroup" aria-label="What to measure">
+      <span class="group-label">What to measure</span>
+      <div class="choice">
+        <button type="button" role="radio" [attr.aria-checked]="mode() === 'scenario'"
+                [class.selected]="mode() === 'scenario'" (click)="setMode('scenario')">
+          A sample page
+        </button>
+        <button type="button" role="radio" [attr.aria-checked]="mode() === 'url'"
+                [class.selected]="mode() === 'url'" (click)="setMode('url')">
+          Any public URL
+        </button>
+      </div>
     </div>
+
+    @if (mode() === 'scenario') {
+      <div class="field">
+        <label for="scenario">Page and interaction</label>
+        <select id="scenario" name="scenario" [ngModel]="chosenScenario()"
+                (ngModelChange)="scenario.set($event)">
+          @for (option of options.scenarios; track option.name) {
+            <option [value]="option.name">{{ option.title }}</option>
+          }
+        </select>
+        @if (expectationFor(chosenScenario()); as expectation) {
+          <p class="hint">{{ expectation }}</p>
+        }
+      </div>
+    } @else {
+      <div class="field">
+        <label for="url">Page address</label>
+        <input id="url" name="url" type="url" inputmode="url" placeholder="https://example.com/pricing"
+               [ngModel]="url()" (ngModelChange)="url.set($event)" />
+        <p class="hint">
+          Must be a public http or https address. Addresses on private networks are refused,
+          including after a redirect.
+        </p>
+      </div>
+
+      <div class="field">
+        <label for="selector">Element to tap</label>
+        <input id="selector" name="selector" type="text" placeholder="#menu-toggle"
+               [ngModel]="selector()" (ngModelChange)="selector.set($event)" />
+        <p class="hint">
+          A CSS selector for the thing to interact with. On an unfamiliar page, right-click
+          the element and choose Inspect to find one. There is no guessing: if nothing
+          matches, the run fails and says so.
+        </p>
+      </div>
+    }
 
     <div class="field">
       <label for="throttling">Throttling</label>
@@ -49,17 +86,20 @@
       </p>
     </div>
 
-    <button type="submit" [disabled]="submitting()">
+    <button type="submit" [disabled]="!canSubmit()">
       {{ submitting() ? 'Queueing…' : 'Measure it' }}
     </button>
 
     @if (submitError(); as message) {
-      <p class="hint" role="alert" style="color: var(--bad)">{{ message }}</p>
+      <p class="submit-error" role="alert">{{ message }}</p>
     }
   </form>
 
-  <p class="hint" style="margin-top: 1rem">
-    Only pages this project hosts can be measured. Arbitrary URLs need protection against
-    requests to private networks, which is deliberately not built yet.
-  </p>
+  @if (mode() === 'url') {
+    <p class="hint footnote">
+      Measuring someone else's page loads it once and taps one element, like a single
+      visit. Pages behind a bot wall or a consent dialog will fail rather than return a
+      number that means nothing.
+    </p>
+  }
 }

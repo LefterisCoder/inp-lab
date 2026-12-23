@@ -7,7 +7,9 @@ import org.jspecify.annotations.Nullable;
 /** List view: the same run without the report body. */
 public record RunSummary(
         UUID id,
-        String scenario,
+        @Nullable String scenario,
+        @Nullable String url,
+        String label,
         String throttling,
         int repeats,
         RunStatus status,

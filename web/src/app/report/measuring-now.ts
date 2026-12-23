@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import type { Run } from '../api/api.types';
+import { InpFacts } from './inp-facts.component';
 
 interface Step {
   readonly name: string;
@@ -47,6 +48,7 @@ const STEPS: ReadonlyArray<readonly [string, string]> = [
  */
 @Component({
   selector: 'app-measuring-now',
+  imports: [InpFacts],
   templateUrl: './measuring-now.html',
   styleUrl: './measuring-now.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

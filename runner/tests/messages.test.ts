@@ -8,9 +8,40 @@ const validJob = {
   repeats: 3,
 };
 
+const urlJob = {
+  runId: '2e566119-7753-4c2c-ad09-152abb96dfed',
+  url: 'https://example.com/pricing',
+  selector: '#menu-toggle',
+  throttling: 'mobile-slow-4g',
+  repeats: 3,
+};
+
 describe('runJobSchema', () => {
-  it('accepts a well-formed job from the API', () => {
+  it('accepts a well-formed scenario job from the API', () => {
     expect(runJobSchema.parse(validJob)).toEqual(validJob);
+  });
+
+  it('accepts a URL job carrying the element to interact with', () => {
+    expect(runJobSchema.parse(urlJob)).toMatchObject({ url: urlJob.url, selector: '#menu-toggle' });
+  });
+
+  it('accepts the explicit nulls Jackson sends for the unused half', () => {
+    expect(runJobSchema.safeParse({ ...validJob, url: null, selector: null }).success).toBe(true);
+    expect(runJobSchema.safeParse({ ...urlJob, scenario: null }).success).toBe(true);
+  });
+
+  it('refuses a job naming both a scenario and a URL', () => {
+    expect(runJobSchema.safeParse({ ...validJob, url: 'https://example.com/' }).success).toBe(false);
+  });
+
+  it('refuses a job naming neither', () => {
+    const { scenario: _dropped, ...rest } = validJob;
+    expect(runJobSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('refuses a URL job with no selector, since there is nothing to tap', () => {
+    const { selector: _dropped, ...rest } = urlJob;
+    expect(runJobSchema.safeParse(rest).success).toBe(false);
   });
 
   it('rejects a run id that is not a UUID', () => {

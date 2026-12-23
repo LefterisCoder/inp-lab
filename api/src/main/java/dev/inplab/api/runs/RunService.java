@@ -30,6 +30,7 @@ public class RunService {
     private final RunRepository repository;
     private final JobPublisher publisher;
     private final Catalog catalog;
+    private final UrlGuard urlGuard;
     private final ObjectMapper objectMapper;
     private final RunEventStreams streams;
     private final Duration runTimeout;
@@ -38,12 +39,14 @@ public class RunService {
             RunRepository repository,
             JobPublisher publisher,
             Catalog catalog,
+            UrlGuard urlGuard,
             ObjectMapper objectMapper,
             RunEventStreams streams,
             @Value("${inplab.run-timeout}") Duration runTimeout) {
         this.repository = repository;
         this.publisher = publisher;
         this.catalog = catalog;
+        this.urlGuard = urlGuard;
         this.objectMapper = objectMapper;
         this.streams = streams;
         this.runTimeout = runTimeout;
@@ -55,23 +58,56 @@ public class RunService {
      */
     @Transactional
     public Run create(CreateRunRequest request) {
-        var scenario = catalog.findScenario(request.scenario())
-                .orElseThrow(() -> new UnknownOptionException("scenario", request.scenario(), catalog.scenarioNames()));
-
         var throttlingName = request.throttling() == null ? Catalog.DEFAULT_THROTTLING : request.throttling();
         catalog.findThrottling(throttlingName)
                 .orElseThrow(() -> new UnknownOptionException("throttling", throttlingName, catalog.throttlingNames()));
 
         var repeats = request.repeats() == null ? Catalog.DEFAULT_REPEATS : request.repeats();
-
-        var run = new Run(
-                UUID.randomUUID(), scenario.name(), throttlingName, repeats,
-                RunStatus.QUEUED, null, null, Instant.now(), null, null);
+        var run = describeTarget(request, throttlingName, repeats);
 
         repository.insert(run);
-        publisher.publish(new RunJobMessage(run.id(), run.scenario(), run.throttling(), run.repeats()));
-        log.info("Queued run {} for scenario {}", run.id(), run.scenario());
+        publisher.publish(new RunJobMessage(
+                run.id(), run.scenario(), run.url(), run.selector(), run.throttling(), run.repeats()));
+        log.info("Queued run {} for {}", run.id(), run.label());
         return run;
+    }
+
+    /** Exactly one of a scenario or a URL, each validated before anything is stored. */
+    private Run describeTarget(CreateRunRequest request, String throttling, int repeats) {
+        var hasScenario = request.scenario() != null && !request.scenario().isBlank();
+        var hasUrl = request.url() != null && !request.url().isBlank();
+
+        if (hasScenario == hasUrl) {
+            throw new BadTargetException(hasScenario
+                    ? "Give either a scenario or a URL, not both."
+                    : "Give a scenario name or a URL to measure.");
+        }
+
+        var base = new Run(UUID.randomUUID(), null, null, null, throttling, repeats,
+                RunStatus.QUEUED, null, null, Instant.now(), null, null);
+
+        if (hasScenario) {
+            var scenario = catalog.findScenario(request.scenario())
+                    .orElseThrow(() -> new UnknownOptionException(
+                            "scenario", request.scenario(), catalog.scenarioNames()));
+            return new Run(base.id(), scenario.name(), null, null, throttling, repeats,
+                    base.status(), null, null, base.createdAt(), null, null);
+        }
+
+        if (request.selector() == null || request.selector().isBlank()) {
+            // There is no guessing what to tap on a page we have never seen.
+            throw new BadTargetException(
+                    "Measuring a URL needs a CSS selector for the element to interact with, such as \"#menu-toggle\".");
+        }
+
+        var checked = urlGuard.check(request.url());
+        if (checked instanceof UrlGuard.Refused refused) {
+            throw new BadTargetException(refused.reason());
+        }
+        var allowed = (UrlGuard.Allowed) checked;
+
+        return new Run(base.id(), null, allowed.url(), request.selector().trim(), throttling, repeats,
+                base.status(), null, null, base.createdAt(), null, null);
     }
 
     public Optional<RunResponse> find(UUID id) {
@@ -154,15 +190,15 @@ public class RunService {
 
     private RunResponse toResponse(Run run) {
         return new RunResponse(
-                run.id(), run.scenario(), run.throttling(), run.repeats(), run.status(),
-                parseReport(run), run.errorMessage(), run.createdAt(), run.startedAt(), run.finishedAt(),
-                null);
+                run.id(), run.scenario(), run.url(), run.selector(), run.throttling(), run.repeats(),
+                run.status(), parseReport(run), run.errorMessage(),
+                run.createdAt(), run.startedAt(), run.finishedAt(), null);
     }
 
     private RunSummary toSummary(Run run) {
         return new RunSummary(
-                run.id(), run.scenario(), run.throttling(), run.repeats(), run.status(),
-                medianLatency(run), run.createdAt(), run.finishedAt());
+                run.id(), run.scenario(), run.url(), run.label(), run.throttling(), run.repeats(),
+                run.status(), medianLatency(run), run.createdAt(), run.finishedAt());
     }
 
     private @org.jspecify.annotations.Nullable JsonNode parseReport(Run run) {

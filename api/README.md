@@ -30,7 +30,7 @@ mvn verify   # integration tests against real Postgres and RabbitMQ via Testcont
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/runs` | Queue a run. Body: `{"scenario": "...", "throttling": "...", "repeats": n}` — only `scenario` is required. |
+| `POST` | `/api/runs` | Queue a run. Either `{"scenario": "..."}` or `{"url": "...", "selector": "..."}`, plus optional `throttling` and `repeats`. |
 | `GET` | `/api/runs/{id}` | One run, with the full report once it has completed. |
 | `GET` | `/api/runs?limit=20` | Recent runs with their median, without the report bodies. |
 | `GET` | `/api/scenarios` | What the UI may offer: scenarios, throttling profiles and defaults. |
@@ -45,15 +45,20 @@ curl -X POST http://127.0.0.1:8080/api/runs \
 A run moves `QUEUED → RUNNING → COMPLETED | FAILED`. Poll `GET /api/runs/{id}` until it is
 one of the last two. Live updates over SSE belong to milestone 3.
 
-### No URLs yet
+### Two kinds of target
 
-`POST /api/runs` takes **scenario names, not URLs**, checked against an allow-list that
-mirrors the runner's registry. A URL is rejected with 400 and a list of what is allowed.
-Accepting arbitrary addresses needs SSRF protection — blocking private ranges, including
-after redirects — plus rate limits and timeouts, and that is a later milestone.
+A run names **either** a bundled scenario **or** a URL with a CSS selector — never both,
+and the database enforces that too. Scenario names are checked against an allow-list that
+mirrors the runner's registry; the smoke test compares the two so they cannot drift apart.
 
-The smoke test compares this allow-list against `node src/cli.ts --catalog` from the
-runner, so the two cannot drift apart unnoticed.
+A URL is resolved here and refused if any address is private, loopback, link-local,
+carrier-grade NAT, multicast or reserved, so a bad address costs a 400 rather than a
+worker. `UrlGuard` is a deliberate duplicate of the runner's guard: the worker checks
+again, because it is the worker that actually opens the browser, and it is the address
+validated there that gets pinned into Chromium's resolver.
+
+**Not yet built: per-IP quotas and rate limits.** Each run costs about twenty seconds of a
+CPU core, one at a time, so this must not be exposed publicly until milestone 4 adds them.
 
 ## How a run flows
 

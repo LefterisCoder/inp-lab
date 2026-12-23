@@ -38,6 +38,8 @@ function run(status: Run['status']): Run {
   return {
     id: 'run-1',
     scenario: 'slow-menu',
+    url: null,
+    selector: null,
     throttling: 'mobile-slow-4g',
     repeats: 3,
     status,

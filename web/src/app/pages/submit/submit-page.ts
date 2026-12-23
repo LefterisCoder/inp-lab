@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiClient } from '../../api/api.client';
+import type { CreateRun } from '../../api/api.types';
+
+type Mode = 'scenario' | 'url';
 
 @Component({
   selector: 'app-submit-page',
@@ -15,14 +18,16 @@ export class SubmitPage {
 
   protected readonly catalog = this.api.catalogResource();
 
+  protected readonly mode = signal<Mode>('scenario');
   protected readonly scenario = signal('');
+  protected readonly url = signal('');
+  protected readonly selector = signal('');
   protected readonly throttling = signal('');
   protected readonly repeats = signal(5);
 
   protected readonly submitting = signal(false);
   protected readonly submitError = signal<string | null>(null);
 
-  /** The chosen scenario, falling back to the first one the API offers. */
   protected chosenScenario(): string {
     return this.scenario() || this.catalog.value()?.scenarios[0]?.name || '';
   }
@@ -35,17 +40,31 @@ export class SubmitPage {
     return this.catalog.value()?.scenarios.find((option) => option.name === name)?.expectation;
   }
 
+  protected readonly canSubmit = computed(() => {
+    if (this.submitting()) return false;
+    return this.mode() === 'scenario'
+      ? this.chosenScenario() !== ''
+      : this.url().trim() !== '' && this.selector().trim() !== '';
+  });
+
+  protected setMode(mode: Mode): void {
+    this.mode.set(mode);
+    this.submitError.set(null);
+  }
+
   protected submit(): void {
-    const scenario = this.chosenScenario();
-    if (!scenario || this.submitting()) {
-      return;
-    }
+    if (!this.canSubmit()) return;
 
     this.submitting.set(true);
     this.submitError.set(null);
 
+    const body: CreateRun =
+      this.mode() === 'scenario'
+        ? { scenario: this.chosenScenario() }
+        : { url: this.url().trim(), selector: this.selector().trim() };
+
     this.api
-      .createRun({ scenario, throttling: this.chosenThrottling(), repeats: this.repeats() })
+      .createRun({ ...body, throttling: this.chosenThrottling(), repeats: this.repeats() })
       .subscribe({
         next: (run) => {
           void this.router.navigate(['/runs', run.id]);
@@ -58,6 +77,7 @@ export class SubmitPage {
   }
 }
 
+/** The API explains refusals in its body; surface that rather than a generic failure. */
 function describeHttpError(error: unknown): string {
   if (typeof error === 'object' && error !== null && 'error' in error) {
     const body = (error as { error?: { message?: string } }).error;

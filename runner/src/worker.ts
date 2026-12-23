@@ -10,9 +10,10 @@ import { describeError, runJobSchema, type RunEvent, type RunJob } from './messa
 import { measureScenario } from './measure.ts';
 import { buildReport } from './report.ts';
 import { findScenario } from './scenarios.ts';
-import { fixtureTarget } from './targets.ts';
+import { fixtureTarget, urlTarget, type Target } from './targets.ts';
 import { startFixtureServer, type FixtureServer } from './server.ts';
 import { findThrottling } from './throttling.ts';
+import { checkUrl } from './url-guard.ts';
 
 const config = {
   url: process.env['RABBITMQ_URL'] ?? 'amqp://inplab:inplab-local-dev@localhost:5672',
@@ -150,12 +151,14 @@ function parseJob(message: ConsumeMessage): { ok: true; job: RunJob } | { ok: fa
 }
 
 async function runJob(job: RunJob, server: FixtureServer, channel: Channel): Promise<RunEvent> {
-  // Unknown names mean the API's allow-list has drifted from the runner's. Report that
-  // back as a failed run so it surfaces immediately instead of timing out.
-  const target = fixtureTarget(findScenario(job.scenario));
   const throttling = findThrottling(job.throttling);
+  const target = await resolveTarget(job);
 
-  log('starting run', { runId: job.runId, scenario: job.scenario, throttling: throttling.name });
+  log('starting run', {
+    runId: job.runId,
+    target: job.scenario ?? job.url,
+    throttling: throttling.name,
+  });
   const startedAt = Date.now();
 
   const outcome = await measureScenario({
@@ -183,6 +186,25 @@ async function runJob(job: RunJob, server: FixtureServer, channel: Channel): Pro
   });
 
   return { runId: job.runId, status: 'completed', report };
+}
+
+/**
+ * The URL is checked again here even though the API already checked it. The worker is
+ * what actually opens the browser, so it is the last place the address can be verified,
+ * and it is the address validated here that gets pinned into Chromium's resolver.
+ */
+async function resolveTarget(job: RunJob): Promise<Target> {
+  if (job.scenario) {
+    // An unknown name means the API's allow-list has drifted from the runner's. Failing
+    // the run reports that immediately instead of letting it time out.
+    return fixtureTarget(findScenario(job.scenario));
+  }
+
+  const checked = await checkUrl(job.url as string);
+  if (!checked.ok) {
+    throw new Error(checked.reason);
+  }
+  return urlTarget(checked, job.selector as string);
 }
 
 function publish(channel: Channel, routingKey: string, event: RunEvent): void {

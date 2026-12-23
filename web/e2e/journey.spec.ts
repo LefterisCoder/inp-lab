@@ -99,6 +99,48 @@ test('lists recent runs and links to their reports', async ({ page, request }) =
   expect(id).toMatch(/[0-9a-f-]{36}/);
 });
 
+test('measures a public URL given a selector', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: 'Any public URL' }).click();
+
+  await page.getByLabel('Page address').fill('https://www.wikipedia.org/');
+  await page.getByLabel('Element to tap').fill('#searchInput');
+  await page.getByLabel('Repeats').fill('2');
+  await page.getByRole('button', { name: 'Measure it' }).click();
+
+  await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('heading', { name: 'https://www.wikipedia.org/' })).toBeVisible();
+  await expect(page.getByText('#searchInput')).toBeVisible();
+
+  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible({
+    timeout: 150_000,
+  });
+});
+
+test('refuses a private address from the form, with a reason', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: 'Any public URL' }).click();
+
+  await page.getByLabel('Page address').fill('http://169.254.169.254/latest/meta-data/');
+  await page.getByLabel('Element to tap').fill('#anything');
+  await page.getByRole('button', { name: 'Measure it' }).click();
+
+  // The page says why, and stays put rather than queueing anything.
+  await expect(page.getByRole('alert')).toContainText('cloud metadata');
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('shows INP facts while a run is measuring', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Page and interaction').selectOption('slow-menu');
+  await page.getByLabel('Repeats').fill('2');
+  await page.getByRole('button', { name: 'Measure it' }).click();
+
+  await expect(page.getByRole('heading', { name: 'While you wait: about INP' })).toBeVisible();
+  await expect(page.locator('.fact-body')).not.toBeEmpty();
+  await expect(page.locator('.fact-foot')).toContainText('not the same number');
+});
+
 test('refuses a scenario that is not on the allow-list', async ({ request }) => {
   const response = await request.post('/api/runs', { data: { scenario: 'https://example.com' } });
 

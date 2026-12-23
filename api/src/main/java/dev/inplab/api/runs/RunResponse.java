@@ -8,7 +8,9 @@ import tools.jackson.databind.JsonNode;
 /** {@code progress} is live-only: it is pushed over SSE and never stored. */
 public record RunResponse(
         UUID id,
-        String scenario,
+        @Nullable String scenario,
+        @Nullable String url,
+        @Nullable String selector,
         String throttling,
         int repeats,
         RunStatus status,
@@ -23,7 +25,7 @@ public record RunResponse(
 
     public RunResponse withProgress(@Nullable RunProgress newProgress) {
         return new RunResponse(
-                id, scenario, throttling, repeats, status, report, error,
+                id, scenario, url, selector, throttling, repeats, status, report, error,
                 createdAt, startedAt, finishedAt, newProgress);
     }
 }

@@ -16,7 +16,7 @@
         <caption class="sr-only">Recent measurement runs</caption>
         <thead>
           <tr>
-            <th scope="col">Scenario</th>
+            <th scope="col">Target</th>
             <th scope="col">Throttling</th>
             <th scope="col">Status</th>
             <th scope="col" class="num">Median</th>
@@ -26,7 +26,9 @@
         <tbody>
           @for (row of rows; track row.id) {
             <tr>
-              <td><a [routerLink]="['/runs', row.id]">{{ row.scenario }}</a></td>
+              <td class="target-cell">
+                <a [routerLink]="['/runs', row.id]">{{ row.label }}</a>
+              </td>
               <td class="mono">{{ row.throttling }}</td>
               <td><app-status-badge [status]="row.status" /></td>
               <td class="num">

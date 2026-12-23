@@ -5,12 +5,21 @@ import { z } from 'zod';
  * plain strings on purpose: an unknown name should come back to the caller as a failed run
  * with a reason, not vanish into the dead-letter queue.
  */
-export const runJobSchema = z.object({
-  runId: z.uuid(),
-  scenario: z.string().min(1),
-  throttling: z.string().min(1),
-  repeats: z.number().int().min(1).max(25),
-});
+export const runJobSchema = z
+  .object({
+    runId: z.uuid(),
+    scenario: z.string().min(1).nullish(),
+    url: z.string().min(1).nullish(),
+    selector: z.string().min(1).nullish(),
+    throttling: z.string().min(1),
+    repeats: z.number().int().min(1).max(25),
+  })
+  .refine((job) => Boolean(job.scenario) !== Boolean(job.url), {
+    message: 'a job must name either a scenario or a url, not both',
+  })
+  .refine((job) => !job.url || Boolean(job.selector), {
+    message: 'a url job must carry the selector to interact with',
+  });
 
 export type RunJob = z.infer<typeof runJobSchema>;
 

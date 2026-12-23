@@ -1,5 +1,6 @@
 package dev.inplab.api.web;
 
+import dev.inplab.api.runs.BadTargetException;
 import dev.inplab.api.runs.UnknownOptionException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(UnknownOptionException.class)
     public ResponseEntity<ApiError> onUnknownOption(UnknownOptionException exception) {
         return ResponseEntity.badRequest().body(new ApiError(exception.getMessage(), exception.allowed()));
+    }
+
+    /** A URL we will not load, or a target we cannot act on: the caller can fix both. */
+    @ExceptionHandler(BadTargetException.class)
+    public ResponseEntity<ApiError> onBadTarget(BadTargetException exception) {
+        return ResponseEntity.badRequest().body(new ApiError(exception.getMessage(), List.of()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

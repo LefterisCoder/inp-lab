@@ -7,6 +7,8 @@ function run(status: RunStatus, progress: RunProgress | null = null, repeats = 5
   return {
     id: 'run-1',
     scenario: 'slow-menu',
+    url: null,
+    selector: null,
     throttling: 'mobile-slow-4g',
     repeats,
     status,

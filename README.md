@@ -15,7 +15,7 @@ from real visits, while this is one scripted interaction on a synthetic device p
 | 2. API, database and job queue via `docker compose up` | **done** |
 | 3. Angular UI: submit form, live status, report page | **done** |
 | 4. Automatic deployment and a public demo | not started |
-| 5. Any public URL, with quotas and billing | not started |
+| 5. Any public URL | **done** — quotas and billing still to come |
 
 ## Run the whole stack
 
@@ -35,6 +35,14 @@ curl -X POST http://127.0.0.1:8080/api/runs \
   -d '{"scenario":"slow-menu","repeats":3}'
 
 curl http://127.0.0.1:8080/api/runs/<id>
+```
+
+Or measure any public page, naming the element to tap:
+
+```sh
+curl -X POST http://127.0.0.1:8080/api/runs \
+  -H 'content-type: application/json' \
+  -d '{"url":"https://www.wikipedia.org/","selector":"#searchInput"}'
 ```
 
 A run takes about 20 seconds. Or check the whole chain at once:
@@ -98,7 +106,12 @@ the database. See [`api/README.md`](api/README.md) for the delivery guarantees,
   cannot disable it, and CI proves the hardened container still runs while Docker's default
   profile still blocks it.
 - One measurement at a time per worker, repeated, reported as a median.
-- Before any user-supplied URL is accepted: block private address ranges including after
-  redirects, then add rate limits and timeouts. Until then both the runner and the API take
-  scenario names rather than URLs, and the smoke test checks the two lists agree.
+- **A user-supplied URL is resolved and checked before it is loaded**, and refused if any
+  address is loopback, private, link-local, carrier-grade NAT, multicast or reserved. The
+  validated address is pinned into Chromium's resolver, so a name cannot resolve public at
+  the check and private at the connection. A redirect onto another host is refused, because
+  that address was never checked. The browser also runs on a network with no route to the
+  database, API or UI, so page scripts cannot reach them even by name.
+- **Still missing before this is safe to expose publicly:** per-IP quotas and rate limits.
+  That is milestone 4 work and the demo should not go live without it.
 - No client or employer code, URLs or data.
