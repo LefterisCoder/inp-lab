@@ -90,6 +90,15 @@ function requestHeaders(req: express.Request): Record<string, string> {
       headers[name] = value;
     }
   }
+
+  // Without this the API sees only this container and every visitor shares one identity,
+  // which would make its per-caller limits meaningless. The API only believes the header
+  // from proxies it is configured to trust, so appending is safe.
+  const peer = req.socket.remoteAddress;
+  if (peer) {
+    const existing = headers['x-forwarded-for'];
+    headers['x-forwarded-for'] = existing ? `${existing}, ${peer}` : peer;
+  }
   return headers;
 }
 

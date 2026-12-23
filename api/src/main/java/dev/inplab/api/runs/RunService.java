@@ -1,6 +1,7 @@
 package dev.inplab.api.runs;
 
 import dev.inplab.api.catalog.Catalog;
+import dev.inplab.api.limits.RunLimits;
 import dev.inplab.api.messaging.JobPublisher;
 import dev.inplab.api.messaging.RunJobMessage;
 import dev.inplab.api.messaging.RunEventMessage;
@@ -31,6 +32,7 @@ public class RunService {
     private final JobPublisher publisher;
     private final Catalog catalog;
     private final UrlGuard urlGuard;
+    private final RunLimits limits;
     private final ObjectMapper objectMapper;
     private final RunEventStreams streams;
     private final Duration runTimeout;
@@ -40,6 +42,7 @@ public class RunService {
             JobPublisher publisher,
             Catalog catalog,
             UrlGuard urlGuard,
+            RunLimits limits,
             ObjectMapper objectMapper,
             RunEventStreams streams,
             @Value("${inplab.run-timeout}") Duration runTimeout) {
@@ -47,6 +50,7 @@ public class RunService {
         this.publisher = publisher;
         this.catalog = catalog;
         this.urlGuard = urlGuard;
+        this.limits = limits;
         this.objectMapper = objectMapper;
         this.streams = streams;
         this.runTimeout = runTimeout;
@@ -57,7 +61,10 @@ public class RunService {
      * rolls back the row rather than leaving a run that nothing will ever pick up.
      */
     @Transactional
-    public Run create(CreateRunRequest request) {
+    public Run create(CreateRunRequest request, String clientKey) {
+        // Inside the transaction, so the count it reads cannot go stale before the insert.
+        limits.check(clientKey);
+
         var throttlingName = request.throttling() == null ? Catalog.DEFAULT_THROTTLING : request.throttling();
         catalog.findThrottling(throttlingName)
                 .orElseThrow(() -> new UnknownOptionException("throttling", throttlingName, catalog.throttlingNames()));
@@ -65,7 +72,7 @@ public class RunService {
         var repeats = request.repeats() == null ? Catalog.DEFAULT_REPEATS : request.repeats();
         var run = describeTarget(request, throttlingName, repeats);
 
-        repository.insert(run);
+        repository.insert(run, clientKey);
         publisher.publish(new RunJobMessage(
                 run.id(), run.scenario(), run.url(), run.selector(), run.throttling(), run.repeats()));
         log.info("Queued run {} for {}", run.id(), run.label());

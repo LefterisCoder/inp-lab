@@ -99,8 +99,15 @@ async function main() {
   check('an out-of-range repeat count is refused', (await getJson('/api/runs', postJson({ scenario, repeats: 99 }))).status === 400);
 
   console.log(`\nMeasuring ${scenario} (${repeats} repeats):`);
-  const created = await getJson('/api/runs', postJson({ scenario, repeats }));
+  const createResponse = await fetch(`${baseUrl}/api/runs`, postJson({ scenario, repeats }));
+  const created = { status: createResponse.status, body: await createResponse.json() };
   check('the run is accepted', created.status === 201, `HTTP ${created.status}`);
+  check(
+    'the reply says what is left of the allowance',
+    createResponse.headers.get('x-ratelimit-limit') !== null &&
+      createResponse.headers.get('x-ratelimit-remaining') !== null,
+    `limit ${createResponse.headers.get('x-ratelimit-limit')}, remaining ${createResponse.headers.get('x-ratelimit-remaining')}`,
+  );
   check('it starts queued', created.body?.status === 'QUEUED');
 
   const settled = await pollUntilSettled(created.body.id);

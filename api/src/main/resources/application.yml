@@ -45,6 +45,17 @@ inplab:
   # A run that never reports back is eventually given up on by the API.
   run-timeout: 10m
 
+  limits:
+    # A run costs roughly twenty seconds of a CPU core, and workers take one at a time.
+    runs-per-day: 10
+    runs-per-minute: 3
+    max-queue-depth: 20
+    # Salts the hash of a caller's address; set a real value on deployment.
+    client-key-secret: ${CLIENT_KEY_SECRET:inplab-local-dev-salt}
+    # CIDRs whose X-Forwarded-For may be believed. Empty means none: without a proxy in
+    # front, trusting that header would let anyone mint unlimited identities.
+    trusted-proxies: ${TRUSTED_PROXIES:}
+
 logging:
   level:
     dev.inplab: INFO

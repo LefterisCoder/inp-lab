@@ -15,7 +15,7 @@ from real visits, while this is one scripted interaction on a synthetic device p
 | 2. API, database and job queue via `docker compose up` | **done** |
 | 3. Angular UI: submit form, live status, report page | **done** |
 | 4. Automatic deployment and a public demo | not started |
-| 5. Any public URL | **done** — quotas and billing still to come |
+| 5. Any public URL, with quotas | **done** — billing still to come |
 
 ## Run the whole stack
 
@@ -112,6 +112,8 @@ the database. See [`api/README.md`](api/README.md) for the delivery guarantees,
   the check and private at the connection. A redirect onto another host is refused, because
   that address was never checked. The browser also runs on a network with no route to the
   database, API or UI, so page scripts cannot reach them even by name.
-- **Still missing before this is safe to expose publicly:** per-IP quotas and rate limits.
-  That is milestone 4 work and the demo should not go live without it.
+- **Every run is rate limited**: a queue-depth cap, a daily allowance and a burst ceiling
+  per caller, checked inside the insert's transaction behind an advisory lock. Callers are
+  identified by a salted hash — raw addresses are never stored — and `X-Forwarded-For` is
+  believed only from a configured proxy, so nobody can mint identities to get around it.
 - No client or employer code, URLs or data.

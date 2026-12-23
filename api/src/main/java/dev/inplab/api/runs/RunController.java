@@ -1,5 +1,8 @@
 package dev.inplab.api.runs;
 
+import dev.inplab.api.limits.ClientKey;
+import dev.inplab.api.limits.RunLimits;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -26,16 +29,26 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class RunController {
 
     private final RunService runService;
+    private final ClientKey clientKey;
+    private final RunLimits limits;
 
-    RunController(RunService runService) {
+    RunController(RunService runService, ClientKey clientKey, RunLimits limits) {
         this.runService = runService;
+        this.clientKey = clientKey;
+        this.limits = limits;
     }
 
     @PostMapping
-    public ResponseEntity<RunResponse> create(@Valid @RequestBody CreateRunRequest request) {
-        var run = runService.create(request);
+    public ResponseEntity<RunResponse> create(
+            @Valid @RequestBody CreateRunRequest request, HttpServletRequest http) {
+        var caller = clientKey.of(http);
+        var run = runService.create(request, caller);
         var body = runService.find(run.id()).orElseThrow();
-        return ResponseEntity.created(URI.create("/api/runs/" + run.id())).body(body);
+
+        return ResponseEntity.created(URI.create("/api/runs/" + run.id()))
+                .header("X-RateLimit-Limit", String.valueOf(limits.runsPerDay()))
+                .header("X-RateLimit-Remaining", String.valueOf(limits.remainingToday(caller)))
+                .body(body);
     }
 
     @GetMapping("/{id}")

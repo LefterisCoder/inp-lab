@@ -18,10 +18,12 @@ public class RunRepository {
         this.jdbc = jdbc;
     }
 
-    public void insert(Run run) {
+    public void insert(Run run, String clientKey) {
         jdbc.sql("""
-                INSERT INTO runs (id, scenario, url, selector, throttling, repeats, status, created_at)
-                VALUES (:id, :scenario, :url, :selector, :throttling, :repeats, :status, :createdAt)
+                INSERT INTO runs
+                    (id, scenario, url, selector, throttling, repeats, status, created_at, client_key)
+                VALUES
+                    (:id, :scenario, :url, :selector, :throttling, :repeats, :status, :createdAt, :clientKey)
                 """)
                 .param("id", run.id())
                 .param("scenario", run.scenario())
@@ -31,6 +33,7 @@ public class RunRepository {
                 .param("repeats", run.repeats())
                 .param("status", run.status().name())
                 .param("createdAt", java.sql.Timestamp.from(run.createdAt()))
+                .param("clientKey", clientKey)
                 .update();
     }
 

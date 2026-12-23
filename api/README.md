@@ -57,8 +57,39 @@ worker. `UrlGuard` is a deliberate duplicate of the runner's guard: the worker c
 again, because it is the worker that actually opens the browser, and it is the address
 validated there that gets pinned into Chromium's resolver.
 
-**Not yet built: per-IP quotas and rate limits.** Each run costs about twenty seconds of a
-CPU core, one at a time, so this must not be exposed publicly until milestone 4 adds them.
+## Limits
+
+A run costs roughly twenty seconds of a CPU core and workers take one at a time, so three
+limits apply to `POST /api/runs`, checked in this order:
+
+| Limit | Default | Response |
+|---|---|---|
+| Queue depth | 20 waiting | `503` with `Retry-After` |
+| Runs per caller per day | 10 | `429`, retry after midnight UTC |
+| Runs per caller per minute | 3 | `429`, retry after 60s |
+
+The queue being full is the service's problem, so it answers `503`; being over an
+allowance is the caller's, so it answers `429`. A successful run returns
+`X-RateLimit-Limit` and `X-RateLimit-Remaining`.
+
+The checks run **inside the same transaction as the insert**, behind a Postgres advisory
+lock on the caller's key, so two requests arriving together cannot both read the same
+count and both be let through. A request refused for any other reason — a bad URL, an
+unknown scenario — never reaches the database and so never spends the allowance.
+
+`compose.yaml` raises all three for development and the end-to-end suite, which queue many
+runs in a row. **A deployment should leave them unset** and keep the values above.
+
+### Who a caller is
+
+Callers are identified by a salted HMAC of their address; the raw address is never stored,
+and a test asserts that. `X-Forwarded-For` is only believed when the direct peer is inside
+`inplab.limits.trusted-proxies`, and the walk starts from the rightmost hop: anything
+further left was supplied by the caller. Trusting the header unconditionally would hand
+everyone an unlimited supply of identities and make the limits decorative — the Compose
+stack therefore pins the edge network to a fixed subnet and names only that.
+
+Set `CLIENT_KEY_SECRET` on deployment.
 
 ## How a run flows
 

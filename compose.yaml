@@ -57,6 +57,16 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-inplab}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-inplab-local-dev}
+      # Only the edge network may claim to speak for someone else. Anything arriving
+      # from elsewhere is rate-limited by its own address, whatever headers it sends.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.31.250.0/24}
+      CLIENT_KEY_SECRET: ${CLIENT_KEY_SECRET:-inplab-local-dev-salt}
+      # Raised for development and the end-to-end suite, which legitimately queue many
+      # runs in a row. The shipped defaults in application.yml are the ones a public
+      # deployment should use: do not carry these values to a real host.
+      INPLAB_LIMITS_RUNS_PER_DAY: ${LIMIT_RUNS_PER_DAY:-500}
+      INPLAB_LIMITS_RUNS_PER_MINUTE: ${LIMIT_RUNS_PER_MINUTE:-60}
+      INPLAB_LIMITS_MAX_QUEUE_DEPTH: ${LIMIT_MAX_QUEUE_DEPTH:-50}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     networks: [backend, edge]
@@ -122,8 +132,11 @@ networks:
   backend:
   # rabbitmq + worker only, so the browser can reach nothing else
   jobs:
-  # api + web
+  # api + web. Pinned so the API can name it as a trusted proxy range.
   edge:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
 
 volumes:
   db-data:

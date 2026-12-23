@@ -1,5 +1,6 @@
 package dev.inplab.api.web;
 
+import dev.inplab.api.limits.LimitExceededException;
 import dev.inplab.api.runs.BadTargetException;
 import dev.inplab.api.runs.UnknownOptionException;
 import java.util.List;
@@ -24,6 +25,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(BadTargetException.class)
     public ResponseEntity<ApiError> onBadTarget(BadTargetException exception) {
         return ResponseEntity.badRequest().body(new ApiError(exception.getMessage(), List.of()));
+    }
+
+    /**
+     * 429 when this caller is over their allowance, 503 when the whole queue is full:
+     * different problems, and the difference matters to whoever is waiting.
+     */
+    @ExceptionHandler(LimitExceededException.class)
+    public ResponseEntity<ApiError> onLimitExceeded(LimitExceededException exception) {
+        var status = exception.serviceBusy() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.TOO_MANY_REQUESTS;
+        return ResponseEntity.status(status)
+                .header("Retry-After", String.valueOf(exception.retryAfterSeconds()))
+                .body(new ApiError(exception.getMessage(), List.of()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
