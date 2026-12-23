@@ -29,65 +29,92 @@ function render(value: Run): ComponentFixture<MeasuringNow> {
 const textOf = (fixture: ComponentFixture<MeasuringNow>) =>
   (fixture.nativeElement as HTMLElement).textContent ?? '';
 
+/** Which step shows the spinner, by name; null when none does. */
+function activeStepName(fixture: ComponentFixture<MeasuringNow>): string | null {
+  const items = [...fixture.nativeElement.querySelectorAll('.steps li')] as HTMLElement[];
+  const active = items.find((li) => li.querySelector('.spinner') !== null);
+  return active?.querySelector('.name')?.textContent?.trim() ?? null;
+}
+
+function doneStepNames(fixture: ComponentFixture<MeasuringNow>): string[] {
+  return ([...fixture.nativeElement.querySelectorAll('.steps li')] as HTMLElement[])
+    .filter((li) => li.querySelector('path[stroke-linejoin]') !== null)
+    .map((li) => li.querySelector('.name')?.textContent?.trim() ?? '');
+}
+
 beforeEach(() => {
   TestBed.configureTestingModule({ imports: [MeasuringNow] });
 });
 
-describe('MeasuringNow', () => {
-  it('says it is waiting while the run is queued', () => {
-    const text = textOf(render(run('QUEUED')));
-    expect(text).toContain('Waiting for a worker');
-    expect(text).toContain('one measurement at a time');
-  });
-
-  it('explains what is happening once a worker picks it up', () => {
-    const text = textOf(render(run('RUNNING', { completed: 0, total: 6, warmups: 1 })));
-    expect(text).toContain('Measuring now');
-    expect(text).toContain('replaying the interaction 5 times');
-  });
-
-  it('shows no per-pass positions until the worker reports progress', () => {
-    const fixture = render(run('RUNNING'));
-    // Inventing a position would be worse than admitting we do not know one yet.
-    expect(fixture.nativeElement.querySelectorAll('.passes li')).toHaveLength(0);
-    expect(fixture.nativeElement.querySelector('.indeterminate')).not.toBeNull();
-    expect(textOf(fixture)).toContain('Replaying the interaction');
-  });
-
-  it('lists the warm-up and every repeat once progress arrives', () => {
-    const fixture = render(run('RUNNING', { completed: 0, total: 6, warmups: 1 }));
-    const labels = [...fixture.nativeElement.querySelectorAll('.pass-label span:first-child')].map(
-      (node) => (node as HTMLElement).textContent,
-    );
-    expect(labels).toEqual(['Warm-up', 'Repeat 1', 'Repeat 2', 'Repeat 3', 'Repeat 4', 'Repeat 5']);
-  });
-
-  it('marks finished passes done, the current one running, and the rest waiting', () => {
-    const fixture = render(run('RUNNING', { completed: 3, total: 6, warmups: 1 }));
-    const states = [...fixture.nativeElement.querySelectorAll('.pass-state')].map(
-      (node) => (node as HTMLElement).textContent,
-    );
-    // The warm-up is finished but deliberately thrown away, so it is not "Done".
-    expect(states).toEqual(['Discarded', 'Done', 'Done', 'Running', 'Waiting', 'Waiting']);
-  });
-
-  it('counts the status line in measured repeats, not raw passes', () => {
-    // completed = 3 means the warm-up plus two repeats are done, so repeat 3 is running.
-    expect(textOf(render(run('RUNNING', { completed: 3, total: 6, warmups: 1 })))).toContain(
-      'Repeat 3 of 5',
-    );
-  });
-
-  it('calls the first pass a warm-up rather than a repeat', () => {
-    expect(textOf(render(run('RUNNING', { completed: 0, total: 6, warmups: 1 })))).toContain(
+describe('MeasuringNow checklist', () => {
+  it('lists every stage of a run', () => {
+    const names = ([...render(run('QUEUED')).nativeElement.querySelectorAll('.name')] as HTMLElement[])
+      .map((node) => node.textContent?.trim());
+    expect(names).toEqual([
+      'Open Chromium',
       'Warm-up run',
-    );
+      'Replay the interaction',
+      'Build the report',
+    ]);
   });
 
-  it('says it is collecting the report once every pass is done', () => {
-    expect(textOf(render(run('RUNNING', { completed: 6, total: 6, warmups: 1 })))).toContain(
-      'Collecting the report',
-    );
+  it('starts nothing while the run is still queued', () => {
+    const fixture = render(run('QUEUED'));
+    expect(activeStepName(fixture)).toBeNull();
+    expect(doneStepNames(fixture)).toEqual([]);
+    expect(textOf(fixture)).toContain('Waiting for a worker');
+  });
+
+  it('shows the first step while the worker has not reported progress yet', () => {
+    const fixture = render(run('RUNNING'));
+    expect(activeStepName(fixture)).toBe('Open Chromium');
+    expect(doneStepNames(fixture)).toEqual([]);
+    // No repeat is claimed finished when we have not been told about any.
+    expect(textOf(fixture)).toContain('progress appears at the first repeat');
+  });
+
+  it('moves to the warm-up once it begins', () => {
+    const fixture = render(run('RUNNING', { completed: 0, total: 6, warmups: 1 }));
+    expect(activeStepName(fixture)).toBe('Warm-up run');
+    expect(doneStepNames(fixture)).toEqual(['Open Chromium']);
+  });
+
+  it('moves to the replay step and counts measured repeats, not passes', () => {
+    // completed = 3 means the warm-up plus two repeats are done.
+    const fixture = render(run('RUNNING', { completed: 3, total: 6, warmups: 1 }));
+    expect(activeStepName(fixture)).toBe('Replay the interaction');
+    expect(doneStepNames(fixture)).toEqual(['Open Chromium', 'Warm-up run']);
+    expect(textOf(fixture)).toContain('Repeat 3 of 5');
+  });
+
+  it('fills one tick per finished repeat and marks the one in flight', () => {
+    const fixture = render(run('RUNNING', { completed: 3, total: 6, warmups: 1 }));
+    const ticks = [...fixture.nativeElement.querySelectorAll('.tick')] as HTMLElement[];
+    expect(ticks).toHaveLength(5);
+    expect(ticks.filter((t) => t.classList.contains('done'))).toHaveLength(2);
+    expect(ticks.filter((t) => t.classList.contains('active'))).toHaveLength(1);
+    expect(ticks[2]?.classList.contains('active')).toBe(true);
+  });
+
+  it('reaches the report step once every pass is done', () => {
+    const fixture = render(run('RUNNING', { completed: 6, total: 6, warmups: 1 }));
+    expect(activeStepName(fixture)).toBe('Build the report');
+    expect(textOf(fixture)).toContain('5 of 5 done');
+    expect([...fixture.nativeElement.querySelectorAll('.tick.done')]).toHaveLength(5);
+  });
+
+  it('announces the current step to screen readers', () => {
+    const status = render(run('RUNNING', { completed: 3, total: 6, warmups: 1 })).nativeElement
+      .querySelector('[role="status"]') as HTMLElement;
+    expect(status.textContent?.trim()).toBe('Repeat 3 of 5');
+    expect(status.classList.contains('sr-only')).toBe(true);
+  });
+
+  it('handles a run configured without a warm-up', () => {
+    const fixture = render(run('RUNNING', { completed: 1, total: 3, warmups: 0 }, 3));
+    expect(activeStepName(fixture)).toBe('Replay the interaction');
+    expect(textOf(fixture)).toContain('Repeat 2 of 3');
+    expect([...fixture.nativeElement.querySelectorAll('.tick')]).toHaveLength(3);
   });
 
   it('shows elapsed time counted from when the worker started', () => {
@@ -98,14 +125,5 @@ describe('MeasuringNow', () => {
 
   it('falls back to the queued time when nothing has started yet', () => {
     expect(textOf(render(run('QUEUED')))).toMatch(/0:1[0-4] elapsed/);
-  });
-
-  it('handles a run configured with no warm-up at all', () => {
-    const fixture = render(run('RUNNING', { completed: 0, total: 3, warmups: 0 }, 3));
-    const labels = [...fixture.nativeElement.querySelectorAll('.pass-label span:first-child')].map(
-      (node) => (node as HTMLElement).textContent,
-    );
-    expect(labels).toEqual(['Repeat 1', 'Repeat 2', 'Repeat 3']);
-    expect(textOf(fixture)).toContain('Repeat 1 of 3');
   });
 });

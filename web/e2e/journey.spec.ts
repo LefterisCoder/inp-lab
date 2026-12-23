@@ -41,10 +41,14 @@ test('measures an interaction and shows the report', async ({ page }) => {
     page.getByRole('heading', { name: /Waiting for a worker|Measuring now/ }),
   ).toBeVisible();
 
-  // The per-pass list is driven by real progress events from the worker, so it only
-  // appears once the measurement is actually under way.
-  await expect(page.getByText(/Warm-up run|Repeat \d of 2/)).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText('Warm-up', { exact: true })).toBeVisible();
+  // The checklist walks the stages of the run, driven by real progress events from the
+  // worker rather than a timer.
+  await expect(page.getByText('Replay the interaction')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText(
+    /Waiting for a worker|Open Chromium|Warm-up run|Repeat \d of 2|Build the report/,
+    { timeout: 90_000 },
+  );
+  await expect(page.locator('.count')).toHaveText(/to go|Repeat \d of 2|2 of 2 done/);
   await expect(page.getByText(/\d:\d\d elapsed/)).toBeVisible();
 
   await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible({

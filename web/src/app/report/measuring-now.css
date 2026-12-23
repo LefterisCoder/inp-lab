@@ -1,11 +1,19 @@
 /*
- * Colours come from the app's theme tokens so this works in light and dark, while the
- * design's semantic accents are kept: amber for processing, blue for presentation.
+ * The checklist board, mapped onto the app's theme tokens so it reads correctly in light
+ * and dark, keeping the design's accents: blue for finished and in-flight, amber for the
+ * repeat currently being measured.
  */
 .measuring {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 26px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
 }
 
 .intro {
@@ -25,333 +33,120 @@
   text-wrap: pretty;
 }
 
-.explainer {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: 28px 36px;
-  align-items: center;
-}
-
-/* ---- the replayed-interaction mock ---- */
-
-.viewport {
-  position: relative;
-  height: 212px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-sunken);
-  overflow: hidden;
-  color: var(--ink);
-}
-
-.chrome {
-  height: 30px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-}
-
-.chrome-bar {
-  width: 45%;
-  height: 10px;
-  border-radius: 5px;
-  background: var(--line);
-}
-
-.lines {
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  top: 98px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.line {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--line);
-}
-
-.panel-line {
-  height: 7px;
-  border-radius: 4px;
-  background: var(--ink-muted);
-}
-
-.w92 { width: 92%; }
-.w86 { width: 86%; }
-.w78 { width: 78%; }
-.w76 { width: 76%; }
-.w68 { width: 68%; }
-.w58 { width: 58%; }
-.w54 { width: 54%; }
-.w46 { width: 46%; }
-
-.trigger {
-  position: absolute;
-  left: 20px;
-  top: 46px;
-  width: 84px;
-  height: 32px;
-  border-radius: 6px;
-  background: var(--accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: lab-press 4s linear infinite;
-}
-
-.trigger-label {
-  width: 40px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--surface);
-}
-
-.panel {
-  position: absolute;
-  left: 20px;
-  top: 84px;
-  width: 168px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
-  animation: lab-paint 4s linear infinite;
-}
-
-.ring {
-  position: absolute;
-  left: 74px;
-  top: 50px;
-  width: 32px;
-  height: 32px;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  opacity: 0;
-  animation: lab-ring 4s linear infinite;
-}
-
-.cursor {
-  position: absolute;
-  left: 88px;
-  top: 64px;
-  width: 20px;
-  height: 24px;
-  animation: lab-cursor 4s ease-in-out infinite;
-}
-
-/* ---- the three phases ---- */
-
-.phases {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.phases-intro h3 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.phases-intro p {
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-}
-
-.bars {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.bar-row {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 0.8125rem;
-}
-
-.track {
-  position: relative;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--surface-sunken);
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-
-.fill {
-  position: absolute;
-  top: 0;
-  height: 100%;
-  border-radius: 3px;
-  transform-origin: left;
-}
-
-.fill-delay {
-  left: 0;
-  width: 12%;
-  background: var(--ink-muted);
-  animation: lab-delay 4s linear infinite;
-}
-
-.fill-process {
-  left: 12%;
-  width: 68%;
-  background: var(--warn);
-  animation: lab-process 4s linear infinite;
-}
-
-.fill-present {
-  left: 80%;
-  width: 20%;
-  background: var(--accent);
-  animation: lab-present 4s linear infinite;
-}
-
-/* ---- per-pass progress ---- */
-
-.progress {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  border-top: 1px solid var(--line);
-  padding-top: 20px;
-}
-
-.progress-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.progress-head p {
-  margin: 0;
-  font-weight: 600;
-}
-
 .elapsed {
   color: var(--ink-muted);
   font-size: 0.875rem;
+  line-height: 1.6;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.passes {
+/* ---- the checklist ---- */
+
+.steps {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-  gap: 16px 8px;
-}
-
-.passes li {
   display: flex;
   flex-direction: column;
-  gap: 7px;
 }
 
-.pass-track {
-  position: relative;
-  height: 6px;
-  border-radius: 3px;
-  overflow: hidden;
+.steps li {
+  display: flex;
+  gap: 14px;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 22px;
+  flex-shrink: 0;
+}
+
+.icon {
+  display: block;
+}
+
+.spinner {
+  animation: lab-spin 1.2s linear infinite;
+}
+
+.line {
+  width: 2px;
+  flex-grow: 1;
+  border-radius: 1px;
   background: var(--line);
 }
 
-.pass-track.done {
-  background: var(--accent);
-}
-
-/* A discarded warm-up is shown as finished but deliberately muted. */
-.pass-track.done.discarded {
-  background: var(--ink-muted);
-}
-
-.pass-label {
+.body {
   display: flex;
   flex-direction: column;
-  font-size: 0.8125rem;
-  line-height: 1.45;
+  gap: 2px;
+  padding-bottom: 22px;
+  min-width: 0;
 }
 
-.pass-label .current {
+.body.last {
+  padding-bottom: 0;
+}
+
+.name {
   font-weight: 600;
+  line-height: 22px;
 }
 
-.pass-state {
+/* A step not reached yet is dimmed, so the eye lands on the one in flight. */
+.is-waiting .name {
   color: var(--ink-muted);
 }
 
-.sweep {
-  width: 40%;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--accent);
-  animation: lab-sweep 1.6s linear infinite;
+.note {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
 }
 
-.sweep.slow {
-  animation-duration: 2.4s;
+/* ---- the per-repeat ticks ---- */
+
+.repeats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+  flex-wrap: wrap;
 }
 
-.indeterminate {
+.ticks {
+  display: flex;
+  gap: 5px;
+}
+
+.tick {
+  width: 28px;
   height: 6px;
-  border: 0;
+  border-radius: 3px;
   background: var(--line);
 }
 
-/* ---- motion ---- */
+.tick.done {
+  background: var(--accent);
+}
 
-@keyframes lab-cursor {
-  0%, 4% { transform: translate(110px, 70px); }
-  17%, 90% { transform: translate(0, 0); }
-  100% { transform: translate(110px, 70px); }
+.tick.active {
+  background: var(--warn);
 }
-@keyframes lab-press {
-  0%, 18% { transform: scale(1); }
-  20%, 71% { transform: scale(0.94); }
-  72%, 100% { transform: scale(1); }
+
+.count {
+  font-size: 0.8125rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
-@keyframes lab-ring {
-  0%, 19% { opacity: 0; transform: scale(0.4); }
-  20% { opacity: 0.9; transform: scale(0.5); }
-  32%, 100% { opacity: 0; transform: scale(1.9); }
-}
-@keyframes lab-paint {
-  0%, 71.9% { opacity: 0; }
-  72%, 94% { opacity: 1; }
-  98%, 100% { opacity: 0; }
-}
-@keyframes lab-delay {
-  0%, 20% { transform: scaleX(0); opacity: 1; }
-  26%, 94% { transform: scaleX(1); opacity: 1; }
-  98%, 100% { transform: scaleX(1); opacity: 0; }
-}
-@keyframes lab-process {
-  0%, 26% { transform: scaleX(0); opacity: 1; }
-  62%, 94% { transform: scaleX(1); opacity: 1; }
-  98%, 100% { transform: scaleX(1); opacity: 0; }
-}
-@keyframes lab-present {
-  0%, 62% { transform: scaleX(0); opacity: 1; }
-  72%, 94% { transform: scaleX(1); opacity: 1; }
-  98%, 100% { transform: scaleX(1); opacity: 0; }
-}
-@keyframes lab-sweep {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(250%); }
+
+@keyframes lab-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -360,7 +155,4 @@
   .measuring *::after {
     animation: none !important;
   }
-  /* Without motion the panel would never appear, so show it outright. */
-  .panel { opacity: 1; }
-  .fill { transform: scaleX(1); }
 }

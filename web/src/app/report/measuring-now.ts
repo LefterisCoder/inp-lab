@@ -11,20 +11,39 @@ import {
 } from '@angular/core';
 import type { Run } from '../api/api.types';
 
-interface Pass {
+interface Step {
   readonly name: string;
-  readonly state: string;
+  readonly note: string;
   readonly done: boolean;
   readonly active: boolean;
-  readonly discarded: boolean;
+  readonly showRepeats: boolean;
 }
 
+interface Tick {
+  readonly index: number;
+  readonly done: boolean;
+  readonly active: boolean;
+}
+
+/** Index of the step that shows the per-repeat ticks. */
+const REPLAY_STEP = 2;
+
+const STEPS: ReadonlyArray<readonly [string, string]> = [
+  ['Open Chromium', 'Under throttling, with its own sandbox on'],
+  ['Warm-up run', 'Discarded, so it never reaches the report'],
+  ['Replay the interaction', 'A fresh browser context each time, one at a time'],
+  ['Build the report', 'The median, the scripts responsible and anything that moved'],
+];
+
 /**
- * The screen shown while a run is queued or measuring.
+ * The screen shown while a run is queued or measuring, as a checklist of what the worker
+ * is doing.
  *
- * The per-pass list is driven by real progress events from the worker, not a timer: when
- * the API has not sent progress yet — a fresh page load mid-run, or a run still queued —
- * it falls back to an indeterminate bar rather than inventing a position.
+ * Which step is active comes from real progress events, never from a timer. Until the
+ * first one arrives — the opening seconds of a run, or a page loaded mid-run, since
+ * progress is live-only — the checklist stays on the first step rather than claiming
+ * repeats are finished. It under-reports instead of inventing, and corrects itself on the
+ * next event.
  */
 @Component({
   selector: 'app-measuring-now',
@@ -51,42 +70,74 @@ export class MeasuringNow implements OnDestroy {
 
   protected readonly queued = computed(() => this.run().status === 'QUEUED');
 
-  /** True once the worker has told us where it is, which is the only honest source. */
   protected readonly hasProgress = computed(() => this.run().progress !== null);
 
-  protected readonly passes = computed<Pass[]>(() => {
+  /** How many measured repeats have finished; warm-ups do not count. */
+  private readonly finishedRepeats = computed(() => {
     const progress = this.run().progress;
-    if (progress === null) return [];
-
-    return Array.from({ length: progress.total }, (_unused, index) => {
-      const isWarmup = index < progress.warmups;
-      const done = index < progress.completed;
-      const active = index === progress.completed;
-      return {
-        name: isWarmup ? 'Warm-up' : `Repeat ${index - progress.warmups + 1}`,
-        state: active ? 'Running' : !done ? 'Waiting' : isWarmup ? 'Discarded' : 'Done',
-        done,
-        active,
-        discarded: isWarmup && done,
-      };
-    });
+    if (progress === null) return 0;
+    return Math.max(0, Math.min(progress.completed - progress.warmups, this.repeatCount()));
   });
 
-  protected readonly statusLine = computed(() => {
+  private readonly repeatCount = computed(() => {
+    const progress = this.run().progress;
+    return progress === null ? this.run().repeats : Math.max(0, progress.total - progress.warmups);
+  });
+
+  /** Which checklist step the worker is on, or -1 while the run is still queued. */
+  private readonly activeStep = computed(() => {
     const run = this.run();
-    if (run.status === 'QUEUED') return 'Waiting for a worker';
+    if (run.status === 'QUEUED') return -1;
 
     const progress = run.progress;
-    if (progress === null) return 'Replaying the interaction';
-    if (progress.completed >= progress.total) return 'Collecting the report';
-
-    const measured = progress.total - progress.warmups;
-    return progress.completed < progress.warmups
-      ? 'Warm-up run'
-      : `Repeat ${progress.completed - progress.warmups + 1} of ${measured}`;
+    if (progress === null) return 0;
+    if (progress.completed < progress.warmups) return 1;
+    if (progress.completed < progress.total) return REPLAY_STEP;
+    return 3;
   });
 
-  /** Counts from when the worker picked the run up, falling back to when it was queued. */
+  protected readonly steps = computed<Step[]>(() => {
+    const active = this.activeStep();
+    return STEPS.map(([name, note], index) => ({
+      name,
+      note,
+      done: index < active,
+      active: index === active,
+      showRepeats: index === REPLAY_STEP,
+    }));
+  });
+
+  protected readonly ticks = computed<Tick[]>(() => {
+    const finished = this.finishedRepeats();
+    const onReplay = this.activeStep() === REPLAY_STEP;
+    return Array.from({ length: this.repeatCount() }, (_unused, index) => ({
+      index,
+      done: index < finished,
+      active: onReplay && index === finished,
+    }));
+  });
+
+  protected readonly countLabel = computed(() => {
+    const total = this.repeatCount();
+    const active = this.activeStep();
+
+    if (active > REPLAY_STEP) return `${total} of ${total} done`;
+    if (active < REPLAY_STEP) {
+      // Nothing has been measured yet, and with no progress yet nothing is claimed.
+      return this.hasProgress() || this.queued()
+        ? `${total} to go`
+        : 'progress appears at the first repeat';
+    }
+    return `Repeat ${this.finishedRepeats() + 1} of ${total}`;
+  });
+
+  /** Announced to screen readers, which cannot see the spinner moving down the list. */
+  protected readonly statusLine = computed(() => {
+    const active = this.activeStep();
+    if (active < 0) return 'Waiting for a worker';
+    return active === REPLAY_STEP ? this.countLabel() : (STEPS[active]?.[0] ?? 'Measuring');
+  });
+
   protected readonly elapsed = computed(() => {
     const run = this.run();
     const since = Date.parse(run.startedAt ?? run.createdAt);
