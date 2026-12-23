@@ -21,6 +21,7 @@ const config = {
   runEventsQueue: process.env['INPLAB_RUN_EVENTS_QUEUE'] ?? 'inp-lab.run-events',
   runsRoutingKey: process.env['INPLAB_RUNS_ROUTING_KEY'] ?? 'run.requested',
   startedRoutingKey: process.env['INPLAB_STARTED_ROUTING_KEY'] ?? 'run.started',
+  progressRoutingKey: process.env['INPLAB_PROGRESS_ROUTING_KEY'] ?? 'run.progress',
   finishedRoutingKey: process.env['INPLAB_FINISHED_ROUTING_KEY'] ?? 'run.finished',
   deadLetterExchange: process.env['INPLAB_DLX'] ?? 'inp-lab.dlx',
   deadLetterQueue: process.env['INPLAB_DLQ'] ?? 'inp-lab.runs.dlq',
@@ -99,6 +100,7 @@ async function assertTopology(connection: RecoveringChannelModel): Promise<Chann
 
   await channel.bindQueue(config.runsQueue, config.exchange, config.runsRoutingKey);
   await channel.bindQueue(config.runEventsQueue, config.exchange, config.startedRoutingKey);
+  await channel.bindQueue(config.runEventsQueue, config.exchange, config.progressRoutingKey);
   await channel.bindQueue(config.runEventsQueue, config.exchange, config.finishedRoutingKey);
   await channel.bindQueue(config.deadLetterQueue, config.deadLetterExchange, '');
 
@@ -123,7 +125,7 @@ async function handleMessage(
   publish(channel, config.startedRoutingKey, { runId: job.runId, status: 'started' });
 
   try {
-    publish(channel, config.finishedRoutingKey, await runJob(job, server));
+    publish(channel, config.finishedRoutingKey, await runJob(job, server, channel));
   } catch (error) {
     log('run failed', { runId: job.runId, error: describeError(error) });
     publish(channel, config.finishedRoutingKey, {
@@ -147,7 +149,7 @@ function parseJob(message: ConsumeMessage): { ok: true; job: RunJob } | { ok: fa
   }
 }
 
-async function runJob(job: RunJob, server: FixtureServer): Promise<RunEvent> {
+async function runJob(job: RunJob, server: FixtureServer, channel: Channel): Promise<RunEvent> {
   // Unknown names mean the API's allow-list has drifted from the runner's. Report that
   // back as a failed run so it surfaces immediately instead of timing out.
   const target = fixtureTarget(findScenario(job.scenario));
@@ -162,6 +164,15 @@ async function runJob(job: RunJob, server: FixtureServer): Promise<RunEvent> {
     origin: server.origin,
     repeats: job.repeats,
     warmups: config.warmups,
+    onProgress: ({ completed, total, warmups }) => {
+      publish(channel, config.progressRoutingKey, {
+        runId: job.runId,
+        status: 'progress',
+        completed,
+        total,
+        warmups,
+      });
+    },
   });
 
   const report = buildReport({ target, throttling, ...outcome });

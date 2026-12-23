@@ -3,12 +3,13 @@ import { RouterLink } from '@angular/router';
 import { ApiClient } from '../../api/api.client';
 import { isTerminal } from '../../api/api.types';
 import { RunStream } from '../../api/run-stream';
+import { MeasuringNow } from '../../report/measuring-now';
 import { ReportView } from '../../report/report-view';
 import { StatusBadge } from '../../report/status-badge';
 
 @Component({
   selector: 'app-run-page',
-  imports: [RouterLink, ReportView, StatusBadge],
+  imports: [RouterLink, ReportView, StatusBadge, MeasuringNow],
   templateUrl: './run-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

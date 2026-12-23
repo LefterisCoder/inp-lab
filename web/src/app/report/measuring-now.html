@@ -1,0 +1,102 @@
+<section class="measuring card" aria-labelledby="measuring-heading">
+  <div class="intro">
+    <h2 id="measuring-heading">{{ queued() ? 'Waiting for a worker' : 'Measuring now' }}</h2>
+    @if (queued()) {
+      <p>
+        The run is queued. Workers take one measurement at a time, so that the throttling
+        stays meaningful — this page updates itself when it starts.
+      </p>
+    } @else {
+      <p>
+        Chromium is replaying the interaction {{ run().repeats }} times under throttling,
+        after a discarded warm-up run. This usually takes under a minute.
+      </p>
+    }
+  </div>
+
+  <div class="explainer">
+    <!-- A mock of the interaction being replayed: the cursor taps, the panel paints. -->
+    <div class="viewport" aria-hidden="true">
+      <div class="chrome"><div class="chrome-bar"></div></div>
+      <div class="lines">
+        <div class="line w92"></div>
+        <div class="line w78"></div>
+        <div class="line w86"></div>
+        <div class="line w54"></div>
+      </div>
+      <div class="trigger"><div class="trigger-label"></div></div>
+      <div class="panel">
+        <div class="panel-line w76"></div>
+        <div class="panel-line w58"></div>
+        <div class="panel-line w68"></div>
+        <div class="panel-line w46"></div>
+      </div>
+      <div class="ring"></div>
+      <div class="cursor">
+        <svg width="20" height="24" viewBox="0 0 20 24" aria-hidden="true">
+          <path
+            d="M2 1.5v17.2l4.3-4 2.9 6.6 3.2-1.4-2.9-6.5h6z"
+            fill="currentColor"
+            stroke="var(--surface)"
+            stroke-width="1.5"
+            stroke-linejoin="round" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="phases">
+      <div class="phases-intro">
+        <h3>What each repeat times</h3>
+        <p>From the tap to the next painted frame.</p>
+      </div>
+      <div class="bars">
+        <div class="bar-row">
+          <span>Input delay</span>
+          <div class="track" aria-hidden="true"><div class="fill fill-delay"></div></div>
+        </div>
+        <div class="bar-row">
+          <span>Processing</span>
+          <div class="track" aria-hidden="true"><div class="fill fill-process"></div></div>
+        </div>
+        <div class="bar-row">
+          <span>Presentation delay</span>
+          <div class="track" aria-hidden="true"><div class="fill fill-present"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="progress">
+    <div class="progress-head">
+      <p role="status">{{ statusLine() }}</p>
+      @if (elapsed(); as time) {
+        <span class="elapsed">{{ time }} elapsed</span>
+      }
+    </div>
+
+    @if (hasProgress()) {
+      <ol class="passes">
+        @for (pass of passes(); track pass.name) {
+          <li>
+            <div
+              class="pass-track"
+              [class.done]="pass.done"
+              [class.discarded]="pass.discarded"
+              aria-hidden="true">
+              @if (pass.active) {
+                <div class="sweep"></div>
+              }
+            </div>
+            <div class="pass-label">
+              <span [class.current]="pass.active">{{ pass.name }}</span>
+              <span class="pass-state">{{ pass.state }}</span>
+            </div>
+          </li>
+        }
+      </ol>
+    } @else {
+      <!-- No progress reported yet, so no position is claimed. -->
+      <div class="track indeterminate" aria-hidden="true"><div class="sweep slow"></div></div>
+    }
+  </div>
+</section>

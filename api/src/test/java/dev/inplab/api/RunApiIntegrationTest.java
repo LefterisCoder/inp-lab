@@ -253,6 +253,46 @@ class RunApiIntegrationTest {
         assertThat(response.statusCode()).isEqualTo(404);
     }
 
+    @Test
+    void streamsProgressWithoutStoringIt() throws Exception {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+
+        try (var stream = openEventStream(runId)) {
+            assertThat(stream.nextStatus()).isEqualTo("QUEUED");
+
+            publishWorkerEvent(queueProperties.startedRoutingKey(), runId, "started", null, null);
+            assertThat(stream.nextStatus()).isEqualTo("RUNNING");
+
+            publishProgress(runId, 2, 6, 1);
+
+            var update = stream.nextSnapshot();
+            assertThat(update.path("status").asString()).isEqualTo("RUNNING");
+            assertThat(update.path("progress").path("completed").asInt()).isEqualTo(2);
+            assertThat(update.path("progress").path("total").asInt()).isEqualTo(6);
+            assertThat(update.path("progress").path("warmups").asInt()).isEqualTo(1);
+        }
+
+        // Progress is live-only: a later fetch knows the status but not the position.
+        var fetched = getRun(runId);
+        assertThat(fetched.path("status").asString()).isEqualTo("RUNNING");
+        assertThat(fetched.path("progress").isNull()).isTrue();
+    }
+
+    @Test
+    void ignoresProgressForARunThatHasAlreadyFinished() {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        receiveJob();
+        publishWorkerResult(runId, "completed", reportJson(208.0), null);
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
+
+        publishProgress(runId, 3, 6, 1);
+
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(10))
+                .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
+    }
+
     // ---------- listing and catalog ----------
 
     @Test
@@ -341,6 +381,23 @@ class RunApiIntegrationTest {
         rabbitTemplate.send(
                 queueProperties.exchange(),
                 routingKey,
+                new Message(objectMapper.writeValueAsBytes(payload), properties));
+    }
+
+
+    private void publishProgress(UUID runId, int completed, int total, int warmups) {
+        var payload = new java.util.HashMap<String, Object>();
+        payload.put("runId", runId.toString());
+        payload.put("status", "progress");
+        payload.put("completed", completed);
+        payload.put("total", total);
+        payload.put("warmups", warmups);
+
+        var properties = new MessageProperties();
+        properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        rabbitTemplate.send(
+                queueProperties.exchange(),
+                queueProperties.progressRoutingKey(),
                 new Message(objectMapper.writeValueAsBytes(payload), properties));
     }
 

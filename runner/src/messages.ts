@@ -20,6 +20,15 @@ export interface RunStarted {
   status: 'started';
 }
 
+/** Sent as each pass begins, so the UI can show real progress rather than a guess. */
+export interface RunProgress {
+  runId: string;
+  status: 'progress';
+  completed: number;
+  total: number;
+  warmups: number;
+}
+
 export interface RunCompleted {
   runId: string;
   status: 'completed';
@@ -32,7 +41,7 @@ export interface RunFailed {
   error: string;
 }
 
-export type RunEvent = RunStarted | RunCompleted | RunFailed;
+export type RunEvent = RunStarted | RunProgress | RunCompleted | RunFailed;
 
 /** Keeps worker failures readable in the API without leaking a whole stack trace. */
 export function describeError(error: unknown): string {

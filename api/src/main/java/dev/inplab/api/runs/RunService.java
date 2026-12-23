@@ -4,6 +4,8 @@ import dev.inplab.api.catalog.Catalog;
 import dev.inplab.api.messaging.JobPublisher;
 import dev.inplab.api.messaging.RunJobMessage;
 import dev.inplab.api.messaging.RunEventMessage;
+import static java.util.Objects.requireNonNull;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -86,6 +88,13 @@ public class RunService {
      * cannot push a stale status to a browser.
      */
     public void applyEvent(RunEventMessage event) {
+        // Progress is live-only: it says which repeat is under way, which is not something
+        // the run's stored state can answer, so it is pushed without touching the database.
+        if (event.isProgress()) {
+            publishProgress(event);
+            return;
+        }
+
         var changed = switch (event.status()) {
             case RunEventMessage.STATUS_STARTED -> repository.markRunning(event.runId());
             case RunEventMessage.STATUS_COMPLETED -> applyCompletion(event);
@@ -103,6 +112,21 @@ public class RunService {
         } else {
             log.info("Ignored a duplicate or late \"{}\" event for run {}", event.status(), event.runId());
         }
+    }
+
+    private void publishProgress(RunEventMessage event) {
+        if (!event.hasUsableProgress()) {
+            log.warn("Ignoring a progress event without counts for run {}", event.runId());
+            return;
+        }
+        find(event.runId())
+                .filter(snapshot -> !snapshot.status().isTerminal())
+                .ifPresent(snapshot -> streams.publish(
+                        event.runId(),
+                        snapshot.withProgress(new RunResponse.RunProgress(
+                                requireNonNull(event.completed()),
+                                requireNonNull(event.total()),
+                                requireNonNull(event.warmups())))));
     }
 
     private boolean applyCompletion(RunEventMessage event) {
@@ -131,7 +155,8 @@ public class RunService {
     private RunResponse toResponse(Run run) {
         return new RunResponse(
                 run.id(), run.scenario(), run.throttling(), run.repeats(), run.status(),
-                parseReport(run), run.errorMessage(), run.createdAt(), run.startedAt(), run.finishedAt());
+                parseReport(run), run.errorMessage(), run.createdAt(), run.startedAt(), run.finishedAt(),
+                null);
     }
 
     private RunSummary toSummary(Run run) {

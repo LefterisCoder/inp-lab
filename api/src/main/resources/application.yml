@@ -40,6 +40,7 @@ inplab:
     dead-letter: inp-lab.runs.dlq
     runs-routing-key: run.requested
     started-routing-key: run.started
+    progress-routing-key: run.progress
     finished-routing-key: run.finished
   # A run that never reports back is eventually given up on by the API.
   run-timeout: 10m

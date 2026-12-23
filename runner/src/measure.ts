@@ -26,8 +26,19 @@ export interface MeasureOptions {
   /** Discarded runs before measuring, to warm caches and JIT. */
   readonly warmups: number;
   readonly onRun?: (run: RunResult, total: number) => void;
+  /**
+   * Called as each pass begins, so a UI can show which repeat is under way instead of an
+   * indeterminate spinner. `completed` counts passes already finished, warm-ups included.
+   */
+  readonly onProgress?: (progress: MeasureProgress) => void;
   /** How tightly to lock down name resolution. Defaults to pinning the target only. */
   readonly resolverMode?: ResolverMode;
+}
+
+export interface MeasureProgress {
+  readonly completed: number;
+  readonly total: number;
+  readonly warmups: number;
 }
 
 export interface MeasureOutcome {
@@ -54,6 +65,7 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
     // One run at a time: concurrent pages would contend for the same CPU budget and
     // make the throttling meaningless.
     for (let index = 0; index < total; index++) {
+      options.onProgress?.({ completed: index, total, warmups: options.warmups });
       const collected = await runOnce(browser, options);
       const isWarmup = index < options.warmups;
       if (isWarmup) continue;
@@ -63,6 +75,7 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
       options.onRun?.(run, options.repeats);
     }
 
+    options.onProgress?.({ completed: total, total, warmups: options.warmups });
     return { runs, chromiumVersion: browser.version() };
   } finally {
     await browser.close();

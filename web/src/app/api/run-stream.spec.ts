@@ -46,6 +46,7 @@ function run(status: Run['status']): Run {
     createdAt: '2026-12-22T20:00:00Z',
     startedAt: null,
     finishedAt: null,
+    progress: null,
   };
 }
 

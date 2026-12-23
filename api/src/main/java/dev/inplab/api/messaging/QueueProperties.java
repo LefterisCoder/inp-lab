@@ -12,4 +12,5 @@ public record QueueProperties(
         String deadLetter,
         String runsRoutingKey,
         String startedRoutingKey,
+        String progressRoutingKey,
         String finishedRoutingKey) {}

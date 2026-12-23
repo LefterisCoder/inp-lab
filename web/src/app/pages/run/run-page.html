@@ -15,21 +15,7 @@
   </p>
 
   @if (waiting()) {
-    <section class="card" aria-live="polite">
-      @if (current.status === 'QUEUED') {
-        <h2>Waiting for a worker</h2>
-        <p class="lede" style="margin: 0">
-          The run is queued. Workers take one measurement at a time, so that throttling
-          stays meaningful — this page updates itself when it starts.
-        </p>
-      } @else {
-        <h2>Measuring now</h2>
-        <p class="lede" style="margin: 0">
-          Chromium is replaying the interaction {{ current.repeats }} times under
-          throttling, after a discarded warm-up run. This usually takes under a minute.
-        </p>
-      }
-    </section>
+    <app-measuring-now [run]="current" />
   } @else if (current.status === 'FAILED') {
     <div class="error-box">
       <strong>The measurement failed.</strong>

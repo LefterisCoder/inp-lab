@@ -61,6 +61,11 @@ public class RabbitConfig {
     }
 
     @Bean
+    Binding progressBinding(QueueProperties properties, Queue runEventsQueue, TopicExchange inpLabExchange) {
+        return BindingBuilder.bind(runEventsQueue).to(inpLabExchange).with(properties.progressRoutingKey());
+    }
+
+    @Bean
     Binding finishedBinding(QueueProperties properties, Queue runEventsQueue, TopicExchange inpLabExchange) {
         return BindingBuilder.bind(runEventsQueue).to(inpLabExchange).with(properties.finishedRoutingKey());
     }

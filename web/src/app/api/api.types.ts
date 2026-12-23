@@ -74,6 +74,13 @@ export interface Report {
   };
 }
 
+/** Live-only: pushed over SSE while a run is measuring, never stored. */
+export interface RunProgress {
+  completed: number;
+  total: number;
+  warmups: number;
+}
+
 export interface Run {
   id: string;
   scenario: string;
@@ -85,6 +92,7 @@ export interface Run {
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+  progress: RunProgress | null;
 }
 
 export interface RunRow {
