@@ -21,7 +21,7 @@ public record RunResponse(
         @Nullable Instant finishedAt,
         @Nullable RunProgress progress) {
 
-    public record RunProgress(int completed, int total, int warmups) {}
+    public record RunProgress(String phase, int completed, int total, int warmups) {}
 
     public RunResponse withProgress(@Nullable RunProgress newProgress) {
         return new RunResponse(

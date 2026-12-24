@@ -193,7 +193,7 @@ jobs:
             const report = JSON.parse(readFileSync("report.json", "utf8"));
             const fail = (message) => { console.error(`FAIL: ${message}`); process.exitCode = 1; };
 
-            if (report.reportVersion !== 2) fail(`unexpected reportVersion ${report.reportVersion}`);
+            if (report.reportVersion !== 3) fail(`unexpected reportVersion ${report.reportVersion}`);
             if (report.environment.chromiumSandbox !== true) fail("sandbox was not recorded as on");
             if (report.environment.inContainer !== true) fail("report does not say it ran in a container");
             if (report.metric.label !== "lab interaction latency") fail("metric label changed");

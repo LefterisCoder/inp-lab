@@ -246,3 +246,9 @@ input[type="text"] {
   max-width: 28rem;
   overflow-wrap: anywhere;
 }
+
+.optional {
+  font-weight: 400;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}

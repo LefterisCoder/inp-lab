@@ -118,7 +118,7 @@ async function main() {
 
   const { report } = settled;
   const summary = report.summary;
-  check('the report is version 2', report.reportVersion === 2);
+  check('the report is version 3', report.reportVersion === 3);
   check('it is labelled as a lab measurement', report.metric.label === 'lab interaction latency');
   check('it ran in a container', report.environment.inContainer === true);
   check("Chromium's sandbox was on", report.environment.chromiumSandbox === true);

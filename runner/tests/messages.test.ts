@@ -39,9 +39,9 @@ describe('runJobSchema', () => {
     expect(runJobSchema.safeParse(rest).success).toBe(false);
   });
 
-  it('refuses a URL job with no selector, since there is nothing to tap', () => {
+  it('accepts a URL job with no selector, which asks for a page scan', () => {
     const { selector: _dropped, ...rest } = urlJob;
-    expect(runJobSchema.safeParse(rest).success).toBe(false);
+    expect(runJobSchema.safeParse(rest).success).toBe(true);
   });
 
   it('rejects a run id that is not a UUID', () => {

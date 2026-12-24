@@ -42,9 +42,7 @@ export class SubmitPage {
 
   protected readonly canSubmit = computed(() => {
     if (this.submitting()) return false;
-    return this.mode() === 'scenario'
-      ? this.chosenScenario() !== ''
-      : this.url().trim() !== '' && this.selector().trim() !== '';
+    return this.mode() === 'scenario' ? this.chosenScenario() !== '' : this.url().trim() !== '';
   });
 
   protected setMode(mode: Mode): void {
@@ -61,7 +59,11 @@ export class SubmitPage {
     const body: CreateRun =
       this.mode() === 'scenario'
         ? { scenario: this.chosenScenario() }
-        : { url: this.url().trim(), selector: this.selector().trim() };
+        : {
+            url: this.url().trim(),
+            // Blank means: scan the page and measure whatever turns out to be slowest.
+            ...(this.selector().trim() === '' ? {} : { selector: this.selector().trim() }),
+          };
 
     this.api
       .createRun({ ...body, throttling: this.chosenThrottling(), repeats: this.repeats() })

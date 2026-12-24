@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tie break</title>
+<link rel="stylesheet" href="/shared/base.css">
+</head>
+<body>
+<h1>Tie break</h1>
+<!-- Two buttons that cost the same. Only one disturbs the page. -->
+<button id="quiet">Quiet</button>
+<button id="shifts">Shifts the page</button>
+<article id="body">
+  <p>Paragraph one of the article body, present so that an inserted element above it
+     produces a measurable layout shift rather than moving nothing at all.</p>
+  <p>Paragraph two continues the article body with more text occupying vertical space
+     inside the viewport.</p>
+</article>
+<script src="/tie-break/page.js"></script>
+</body>
+</html>

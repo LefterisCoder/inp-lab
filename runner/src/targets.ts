@@ -10,8 +10,8 @@ export interface FixtureTarget {
 export interface UrlTarget {
   readonly kind: 'url';
   readonly validated: AllowedTarget;
-  /** The element to interact with. Required: there is no guessing on an unknown page. */
-  readonly selector: string;
+  /** The element to interact with, or null to scan the page and pick the slowest. */
+  readonly selector: string | null;
   readonly settleMs: number;
   readonly quietMs: number;
 }
@@ -22,7 +22,7 @@ export type Target = FixtureTarget | UrlTarget;
 export const URL_SETTLE_MS = 1000;
 export const URL_QUIET_MS = 2000;
 
-export function urlTarget(validated: AllowedTarget, selector: string): UrlTarget {
+export function urlTarget(validated: AllowedTarget, selector: string | null): UrlTarget {
   return { kind: 'url', validated, selector, settleMs: URL_SETTLE_MS, quietMs: URL_QUIET_MS };
 }
 
@@ -38,14 +38,19 @@ export function targetTitle(target: Target): string {
   return target.kind === 'fixture' ? target.scenario.title : target.validated.url;
 }
 
-export function targetSelector(target: Target): string {
+/** Null only for a URL target that is being scanned. */
+export function targetSelector(target: Target): string | null {
   return target.kind === 'fixture' ? target.scenario.interaction.selector : target.selector;
 }
 
+/** True when the run has to work out for itself what is worth tapping. */
+export function isScan(target: Target): boolean {
+  return target.kind === 'url' && target.selector === null;
+}
+
 export function targetInteraction(target: Target): string {
-  return target.kind === 'fixture'
-    ? target.scenario.interaction.label
-    : `tap ${target.selector}`;
+  if (target.kind === 'fixture') return target.scenario.interaction.label;
+  return target.selector === null ? 'the slowest element found on the page' : `tap ${target.selector}`;
 }
 
 export function targetSettleMs(target: Target): number {

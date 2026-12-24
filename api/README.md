@@ -47,8 +47,10 @@ one of the last two. Live updates over SSE belong to milestone 3.
 
 ### Two kinds of target
 
-A run names **either** a bundled scenario **or** a URL with a CSS selector — never both,
-and the database enforces that too. Scenario names are checked against an allow-list that
+A run names **either** a bundled scenario **or** a URL — never both, and the database
+enforces that too. With a URL, the CSS selector is optional: give one to time a particular
+element, or leave it out and the run scans the page, tapping every interactive element
+once and then measuring the slowest properly. Scenario names are checked against an allow-list that
 mirrors the runner's registry; the smoke test compares the two so they cannot drift apart.
 
 A URL is resolved here and refused if any address is private, loopback, link-local,

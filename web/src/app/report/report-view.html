@@ -47,6 +47,59 @@
   }
 </section>
 
+@if (report().elements; as elements) {
+  <section class="card">
+    <h2>What the scan tried</h2>
+    <p class="note">
+      Nothing was named in advance. Each interactive element was tapped once, and the
+      slowest was then measured properly — that is where the numbers above come from.
+      Links that lead to another page are skipped, because tapping one times a page load
+      rather than an interaction.
+    </p>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Element</th>
+            <th scope="col">Selector</th>
+            <th scope="col" class="num">One tap</th>
+            <th scope="col" class="num">Shift</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (element of elements; track element.selector) {
+            <tr [class.chosen-row]="element.chosen">
+              <td>
+                {{ element.label }}
+                @if (element.chosen) {
+                  <span class="chosen-tag">measured</span>
+                }
+              </td>
+              <td class="mono">{{ element.selector }}</td>
+              <td class="num">
+                @if (element.skipped) {
+                  <span class="note">{{ element.skipped }}</span>
+                } @else if (element.latencyMs === null) {
+                  below {{ threshold() }} ms
+                } @else {
+                  {{ element.latencyMs | number: '1.0-1' }} ms
+                }
+              </td>
+              <td class="num">
+                {{ element.skipped ? '—' : (element.shiftAfterInteraction | number: '1.0-4') }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="note">
+      A single tap each is noisy, so it only decides which element to look at. The median
+      and the script attribution come from the repeats that followed.
+    </p>
+  </section>
+}
+
 <section class="card">
   <h2>Scripts responsible</h2>
   @if (summary().topScripts.length === 0) {

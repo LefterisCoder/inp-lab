@@ -37,9 +37,16 @@ curl -X POST http://127.0.0.1:8080/api/runs \
 curl http://127.0.0.1:8080/api/runs/<id>
 ```
 
-Or measure any public page, naming the element to tap:
+Or measure any public page. Leave the selector out and the run scans the page, tapping
+each interactive element once and then measuring the slowest properly — so the report
+tells you which element is the problem rather than you having to know:
 
 ```sh
+curl -X POST http://127.0.0.1:8080/api/runs \
+  -H 'content-type: application/json' \
+  -d '{"url":"https://www.wikipedia.org/"}'
+
+# or time one element you already care about
 curl -X POST http://127.0.0.1:8080/api/runs \
   -H 'content-type: application/json' \
   -d '{"url":"https://www.wikipedia.org/","selector":"#searchInput"}'

@@ -101,11 +101,10 @@ public class RunService {
                     base.status(), null, null, base.createdAt(), null, null);
         }
 
-        if (request.selector() == null || request.selector().isBlank()) {
-            // There is no guessing what to tap on a page we have never seen.
-            throw new BadTargetException(
-                    "Measuring a URL needs a CSS selector for the element to interact with, such as \"#menu-toggle\".");
-        }
+        // No selector is fine: the run scans the page and measures the slowest element.
+        var selector = request.selector() == null || request.selector().isBlank()
+                ? null
+                : request.selector().trim();
 
         var checked = urlGuard.check(request.url());
         if (checked instanceof UrlGuard.Refused refused) {
@@ -113,7 +112,7 @@ public class RunService {
         }
         var allowed = (UrlGuard.Allowed) checked;
 
-        return new Run(base.id(), null, allowed.url(), request.selector().trim(), throttling, repeats,
+        return new Run(base.id(), null, allowed.url(), selector, throttling, repeats,
                 base.status(), null, null, base.createdAt(), null, null);
     }
 
@@ -167,6 +166,7 @@ public class RunService {
                 .ifPresent(snapshot -> streams.publish(
                         event.runId(),
                         snapshot.withProgress(new RunResponse.RunProgress(
+                                event.phase() == null ? "measuring" : event.phase(),
                                 requireNonNull(event.completed()),
                                 requireNonNull(event.total()),
                                 requireNonNull(event.warmups())))));

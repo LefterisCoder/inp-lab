@@ -89,3 +89,20 @@ summary {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* The element the repeats actually ran against. */
+.chosen-row {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.chosen-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}

@@ -16,9 +16,6 @@ export const runJobSchema = z
   })
   .refine((job) => Boolean(job.scenario) !== Boolean(job.url), {
     message: 'a job must name either a scenario or a url, not both',
-  })
-  .refine((job) => !job.url || Boolean(job.selector), {
-    message: 'a url job must carry the selector to interact with',
   });
 
 export type RunJob = z.infer<typeof runJobSchema>;
@@ -33,6 +30,8 @@ export interface RunStarted {
 export interface RunProgress {
   runId: string;
   status: 'progress';
+  /** "scanning" while probing candidates, "measuring" during the real repeats. */
+  phase: 'scanning' | 'measuring';
   completed: number;
   total: number;
   warmups: number;

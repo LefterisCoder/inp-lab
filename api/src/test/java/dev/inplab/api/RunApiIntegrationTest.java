@@ -110,10 +110,15 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void refusesAUrlWithNoSelector() {
-        var response = postExpectingBody(Map.of("url", "https://93.184.216.34/"));
-        assertThat(response.getStatusCode().value()).isEqualTo(400);
-        assertThat(response.getBody()).contains("CSS selector");
+    void acceptsAUrlWithNoSelectorAsARequestToScanThePage() {
+        var created = postRun(Map.of("url", "https://93.184.216.34/"));
+
+        assertThat(created.path("status").asString()).isEqualTo("QUEUED");
+        assertThat(created.path("selector").isNull()).isTrue();
+
+        var job = receiveJob();
+        assertThat(job.path("url").asString()).isEqualTo("https://93.184.216.34/");
+        assertThat(job.path("selector").isNull()).isTrue();
     }
 
     @Test
@@ -322,10 +327,11 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
             publishWorkerEvent(queueProperties.startedRoutingKey(), runId, "started", null, null);
             assertThat(stream.nextStatus()).isEqualTo("RUNNING");
 
-            publishProgress(runId, 2, 6, 1);
+            publishProgress(runId, "measuring", 2, 6, 1);
 
             var update = stream.nextSnapshot();
             assertThat(update.path("status").asString()).isEqualTo("RUNNING");
+            assertThat(update.path("progress").path("phase").asString()).isEqualTo("measuring");
             assertThat(update.path("progress").path("completed").asInt()).isEqualTo(2);
             assertThat(update.path("progress").path("total").asInt()).isEqualTo(6);
             assertThat(update.path("progress").path("warmups").asInt()).isEqualTo(1);
@@ -345,10 +351,28 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
         await().atMost(Duration.ofSeconds(15))
                 .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
 
-        publishProgress(runId, 3, 6, 1);
+        publishProgress(runId, "measuring", 3, 6, 1);
 
         await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(10))
                 .until(() -> "COMPLETED".equals(getRun(runId).path("status").asString()));
+    }
+
+    @Test
+    void carriesTheScanPhaseThroughToWatchers() throws Exception {
+        var runId = UUID.fromString(postRun(Map.of("url", "https://93.184.216.34/")).path("id").asString());
+        receiveJob();
+
+        try (var stream = openEventStream(runId)) {
+            assertThat(stream.nextStatus()).isEqualTo("QUEUED");
+
+            publishWorkerEvent(queueProperties.startedRoutingKey(), runId, "started", null, null);
+            assertThat(stream.nextStatus()).isEqualTo("RUNNING");
+
+            publishProgress(runId, "scanning", 1, 4, 0);
+            var update = stream.nextSnapshot();
+            assertThat(update.path("progress").path("phase").asString()).isEqualTo("scanning");
+            assertThat(update.path("progress").path("total").asInt()).isEqualTo(4);
+        }
     }
 
     // ---------- listing and catalog ----------
@@ -451,10 +475,11 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
 
-    private void publishProgress(UUID runId, int completed, int total, int warmups) {
+    private void publishProgress(UUID runId, String phase, int completed, int total, int warmups) {
         var payload = new java.util.HashMap<String, Object>();
         payload.put("runId", runId.toString());
         payload.put("status", "progress");
+        payload.put("phase", phase);
         payload.put("completed", completed);
         payload.put("total", total);
         payload.put("warmups", warmups);
@@ -470,7 +495,7 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
     private JsonNode reportJson(double median) {
         return readJson("""
                 {
-                  "reportVersion": 2,
+                  "reportVersion": 3,
                   "metric": {"id": "lab-interaction-latency", "label": "lab interaction latency"},
                   "summary": {"repeats": 5, "latencyMs": {"median": %s, "min": %s, "max": %s, "p75": %s}}
                 }

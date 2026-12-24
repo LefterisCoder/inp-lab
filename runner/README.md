@@ -38,7 +38,7 @@ Absolute numbers depend on the machine; the comparisons between scenarios do not
 
 | Option | Meaning |
 |---|---|
-| `--scenario <name>` | Which page and interaction to replay. Required. |
+| `--scenario <name>` | Which page and interaction to replay. Required for the CLI. |
 | `--throttling <name>` | `mobile-slow-4g` (default), `mobile-cpu-only`, `none` |
 | `--repeats <n>` | Measured runs, reported as a median. Default 5. |
 | `--warmups <n>` | Runs discarded before measuring. Default 1. |
@@ -169,9 +169,31 @@ The browser tests assert relationships, not timings: `slow-menu` is at least twi
 `fast-menu`, throttling raises latency by at least half again, `openMenu` is blamed, and
 `late-shift` registers official CLS. Absolute thresholds would be flaky across machines.
 
+## Scanning a page
+
+Given a URL with no selector, the run works out for itself what is worth tapping:
+
+1. Load the page and collect every visible interactive element — buttons, `summary`,
+   inputs, `[role=button]`, `[aria-expanded]`, in-page anchors. Capped at ten.
+2. Tap each one once, in a fresh browser context, and rank them.
+3. Measure the slowest properly, with the full repeats, so the median and the script
+   attribution describe the element that actually hurts.
+
+The report lists every element it tried, slowest first, with the one it settled on marked.
+
+**Links that lead to another page are skipped.** Tapping one times a page load rather than
+an interaction, and on real pages they outnumber everything else several times over — of
+34 visible interactive elements on wikipedia.org, 29 are such links. Anything that
+navigates despite the filter is caught after the tap and reported as skipped rather than
+given a misleading number, as are elements that will not take a tap at all.
+
+A single probe is noisy, so it only decides *which* element to look at. Where two are
+equally slow, the one that also moves the page wins, since that is the more interesting of
+the two.
+
 ## Known limits
 
-- One interaction per scenario, always a tap. No typing, scrolling or multi-step journeys.
+- One interaction per element, always a tap. No typing, scrolling or multi-step journeys.
 - Attribution stops at the function named by the browser; there is no source-map support,
   so a minified bundle will blame minified names.
 - Network throttling shapes throughput and latency, but does not simulate packet loss.

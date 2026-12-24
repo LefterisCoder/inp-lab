@@ -51,11 +51,30 @@ export interface MeasuredRun {
   shiftAfterInteraction: number;
 }
 
+/** One element a scan tried, so the report can say which is slow. */
+export interface ElementResult {
+  selector: string;
+  label: string;
+  tag: string;
+  latencyMs: number | null;
+  clsOfficial: number;
+  shiftAfterInteraction: number;
+  scripts: ScriptAttribution[];
+  skipped: string | null;
+  chosen: boolean;
+}
+
 export interface Report {
   reportVersion: number;
   generatedAt: string;
   metric: { id: string; label: string; note: string };
-  target: { kind: 'fixture' | 'url'; name: string; title: string; interaction: string };
+  target: {
+    kind: 'fixture' | 'url';
+    name: string;
+    title: string;
+    interaction: string;
+    scanned: boolean;
+  };
   throttling: {
     name: string;
     description: string;
@@ -72,10 +91,13 @@ export interface Report {
     shiftAfterInteraction: Stats;
     topScripts: ScriptAttribution[];
   };
+  /** Present only for a scanned run, slowest first. */
+  elements?: ElementResult[];
 }
 
 /** Live-only: pushed over SSE while a run is measuring, never stored. */
 export interface RunProgress {
+  phase: 'scanning' | 'measuring';
   completed: number;
   total: number;
   warmups: number;

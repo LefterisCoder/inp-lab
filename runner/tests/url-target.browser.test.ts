@@ -90,3 +90,91 @@ describe('assertLandedWhereExpected', () => {
     expect(() => assertLandedWhereExpected(target, 'https://example.com/', 503)).toThrow(/HTTP 503/);
   });
 });
+
+describe('scanning a page instead of naming an element', () => {
+  it('finds the slow element on its own and measures that one', async () => {
+    const validated = await pretendPublic('/mixed-page/');
+    const outcome = await measureScenario({
+      target: urlTarget(validated, null),
+      throttling: findThrottling('mobile-cpu-only'),
+      origin: server.origin,
+      repeats: 2,
+      warmups: 0,
+    });
+
+    // The expensive button is the whole point: nobody told the run about it.
+    expect(outcome.measuredSelector).toBe('#expensive');
+    expect(outcome.elements?.[0]?.selector).toBe('#expensive');
+    expect(outcome.elements?.[0]?.chosen).toBe(true);
+    expect(median(outcome.runs.map((run) => run.latencyMs ?? 16))).toBeGreaterThan(100);
+  }, 180_000);
+
+  it('reports every element it tried, with a readable label', async () => {
+    const validated = await pretendPublic('/mixed-page/');
+    const outcome = await measureScenario({
+      target: urlTarget(validated, null),
+      throttling: findThrottling('none'),
+      origin: server.origin,
+      repeats: 1,
+      warmups: 0,
+    });
+
+    const selectors = outcome.elements?.map((element) => element.selector) ?? [];
+    expect(selectors).toContain('#cheap-one');
+    expect(selectors).toContain('#cheap-two');
+    expect(selectors).toContain('#expensive');
+
+    const labels = outcome.elements?.map((element) => element.label) ?? [];
+    expect(labels).toContain('Expensive');
+
+    // A link to another page is not an interaction worth timing, so it is never tried.
+    expect(selectors.some((selector) => selector.includes('a['))).toBe(false);
+    expect(outcome.elements?.every((element) => element.tag !== 'a' || element.selector.startsWith('#')))
+      .toBe(true);
+  }, 180_000);
+
+  it('ranks the elements slowest first', async () => {
+    const validated = await pretendPublic('/mixed-page/');
+    const outcome = await measureScenario({
+      target: urlTarget(validated, null),
+      throttling: findThrottling('mobile-cpu-only'),
+      origin: server.origin,
+      repeats: 1,
+      warmups: 0,
+    });
+
+    const measured = (outcome.elements ?? []).filter((element) => element.skipped === null);
+    const latencies = measured.map((element) => element.latencyMs ?? 0);
+    expect(latencies).toEqual([...latencies].sort((a, b) => b - a));
+  }, 180_000);
+
+  it('refuses a page that offers nothing to tap', async () => {
+    const validated = await pretendPublic('/nothing-to-tap/');
+    await expect(
+      measureScenario({
+        target: urlTarget(validated, null),
+        throttling: findThrottling('none'),
+        origin: server.origin,
+        repeats: 1,
+        warmups: 0,
+      }),
+    ).rejects.toThrow(/Nothing on the page could be tapped/);
+  }, 120_000);
+});
+
+describe('choosing between equally slow elements', () => {
+  it('prefers the one that also moves the page', async () => {
+    const validated = await pretendPublic('/tie-break/');
+    const outcome = await measureScenario({
+      target: urlTarget(validated, null),
+      throttling: findThrottling('none'),
+      origin: server.origin,
+      repeats: 1,
+      warmups: 0,
+    });
+
+    // Both handlers cost the same; only one shifts the layout, and that is the one
+    // worth looking at closely.
+    expect(outcome.measuredSelector).toBe('#shifts');
+  }, 180_000);
+});

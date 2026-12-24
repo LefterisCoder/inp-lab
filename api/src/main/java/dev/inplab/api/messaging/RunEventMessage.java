@@ -13,6 +13,8 @@ public record RunEventMessage(
         String status,
         @Nullable JsonNode report,
         @Nullable String error,
+        /** Set only on a progress event: "scanning" the page, or "measuring" repeats. */
+        @Nullable String phase,
         /** Set only on a progress event: how many passes are done, out of how many. */
         @Nullable Integer completed,
         @Nullable Integer total,

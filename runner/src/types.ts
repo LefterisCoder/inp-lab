@@ -86,3 +86,19 @@ export interface Summary {
   shiftAfterInteraction: Stats;
   topScripts: ScriptAttribution[];
 }
+
+/** One element the scan tried, so the report can say which one is slow. */
+export interface ElementResult {
+  readonly selector: string;
+  readonly label: string;
+  readonly tag: string;
+  /** Null when the interaction stayed under the observable threshold. */
+  readonly latencyMs: number | null;
+  readonly clsOfficial: number;
+  readonly shiftAfterInteraction: number;
+  readonly scripts: ScriptAttribution[];
+  /** Set when this element could not be measured, and why. */
+  readonly skipped: string | null;
+  /** True for the element the full repeats were then run against. */
+  readonly chosen: boolean;
+}

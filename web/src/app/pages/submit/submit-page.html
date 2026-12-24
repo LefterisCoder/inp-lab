@@ -52,13 +52,13 @@
       </div>
 
       <div class="field">
-        <label for="selector">Element to tap</label>
-        <input id="selector" name="selector" type="text" placeholder="#menu-toggle"
+        <label for="selector">Element to tap <span class="optional">optional</span></label>
+        <input id="selector" name="selector" type="text" placeholder="Leave blank to scan the page"
                [ngModel]="selector()" (ngModelChange)="selector.set($event)" />
         <p class="hint">
-          A CSS selector for the thing to interact with. On an unfamiliar page, right-click
-          the element and choose Inspect to find one. There is no guessing: if nothing
-          matches, the run fails and says so.
+          Leave this blank and the run taps every interactive element once, then measures
+          the slowest one properly — so the report tells you which element is the problem.
+          Give a CSS selector instead if you already know what you want timed.
         </p>
       </div>
     }
@@ -97,9 +97,9 @@
 
   @if (mode() === 'url') {
     <p class="hint footnote">
-      Measuring someone else's page loads it once and taps one element, like a single
-      visit. Pages behind a bot wall or a consent dialog will fail rather than return a
-      number that means nothing.
+      Scanning skips links that lead to another page: tapping one measures a page load
+      rather than an interaction. Pages behind a bot wall or a consent dialog will fail
+      rather than return a number that means nothing.
     </p>
   }
 }

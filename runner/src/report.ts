@@ -6,13 +6,14 @@ import { OBSERVABLE_THRESHOLD_MS } from './collect.ts';
 import { targetInteraction, targetName, targetTitle, type Target } from './targets.ts';
 import { round, summarise } from './stats.ts';
 import type { ThrottlingProfile } from './throttling.ts';
-import type { RunResult, Summary } from './types.ts';
+import type { ElementResult, RunResult, Summary } from './types.ts';
 
 /**
  * Bump when the shape changes; the API stores reports by this version.
  * v2 replaced `scenario` with `target`, which also describes a user-supplied URL.
+ * v3 added `elements`, the ranked results of scanning a page for what to tap.
  */
-export const REPORT_VERSION = 2;
+export const REPORT_VERSION = 3;
 
 const ZERO_STATS = { median: 0, min: 0, max: 0, p75: 0 } as const;
 
@@ -30,6 +31,8 @@ export interface Report {
     readonly name: string;
     readonly title: string;
     readonly interaction: string;
+    /** True when the run chose the element itself rather than being told one. */
+    readonly scanned: boolean;
   };
   readonly throttling: {
     readonly name: string;
@@ -40,6 +43,8 @@ export interface Report {
   readonly environment: Record<string, string | number | boolean>;
   readonly runs: readonly RunResult[];
   readonly summary: Summary;
+  /** Every element a scan tried, slowest first. Absent when an element was named. */
+  readonly elements?: readonly ElementResult[];
 }
 
 export interface BuildReportOptions {
@@ -47,11 +52,13 @@ export interface BuildReportOptions {
   readonly throttling: ThrottlingProfile;
   readonly runs: readonly RunResult[];
   readonly chromiumVersion: string;
+  readonly elements?: readonly ElementResult[];
+  readonly measuredSelector?: string;
   readonly now?: Date;
 }
 
 export function buildReport(options: BuildReportOptions): Report {
-  const { target, throttling, runs, chromiumVersion } = options;
+  const { target, throttling, runs, chromiumVersion, elements, measuredSelector } = options;
   if (runs.length === 0) throw new Error('cannot build a report from zero runs');
 
   return {
@@ -68,7 +75,9 @@ export function buildReport(options: BuildReportOptions): Report {
       kind: target.kind,
       name: targetName(target),
       title: targetTitle(target),
-      interaction: targetInteraction(target),
+      // A scan reports the element it settled on, not the fact that it looked.
+      interaction: measuredSelector === undefined ? targetInteraction(target) : `tap ${measuredSelector}`,
+      scanned: measuredSelector !== undefined,
     },
     throttling: {
       name: throttling.name,
@@ -79,6 +88,7 @@ export function buildReport(options: BuildReportOptions): Report {
     environment: environment(chromiumVersion),
     runs: runs.map(roundRun),
     summary: summarise_(runs),
+    ...(elements === undefined ? {} : { elements: elements.map(roundElement) }),
   };
 }
 
@@ -123,6 +133,20 @@ function roundStats(stats: { median: number; min: number; max: number; p75: numb
     min: round(stats.min, decimals),
     max: round(stats.max, decimals),
     p75: round(stats.p75, decimals),
+  };
+}
+
+function roundElement(element: ElementResult): ElementResult {
+  return {
+    ...element,
+    latencyMs: element.latencyMs === null ? null : round(element.latencyMs),
+    clsOfficial: round(element.clsOfficial, 4),
+    shiftAfterInteraction: round(element.shiftAfterInteraction, 4),
+    scripts: element.scripts.map((script) => ({
+      ...script,
+      durationMs: round(script.durationMs),
+      forcedStyleAndLayoutMs: round(script.forcedStyleAndLayoutMs),
+    })),
   };
 }
 

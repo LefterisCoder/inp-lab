@@ -2,7 +2,9 @@ import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { attributeScripts, longestInteraction } from './attribution.ts';
 import { cumulativeLayoutShift, shiftAfterInteraction } from './cls.ts';
 import { installCollectors } from './collect.ts';
+import { findCandidates, MAX_CANDIDATES, type Candidate } from './discover.ts';
 import {
+  isScan,
   targetHref,
   targetQuietMs,
   targetSelector,
@@ -10,11 +12,14 @@ import {
   type Target,
 } from './targets.ts';
 import { kbpsToBytesPerSecond, type ThrottlingProfile } from './throttling.ts';
-import type { Collected, RunResult } from './types.ts';
+import type { Collected, ElementResult, RunResult } from './types.ts';
 import { resolverRulesFor, type ResolverMode } from './url-guard.ts';
 
 const NAVIGATION_TIMEOUT_MS = 30_000;
 const INTERACTION_TIMEOUT_MS = 15_000;
+// A probe is one of many, so an element that will not take a tap should give up quickly
+// rather than holding the whole scan up.
+const PROBE_INTERACTION_TIMEOUT_MS = 5_000;
 
 export interface MeasureOptions {
   readonly target: Target;
@@ -36,6 +41,8 @@ export interface MeasureOptions {
 }
 
 export interface MeasureProgress {
+  /** "scanning" while probing candidates, "measuring" during the real repeats. */
+  readonly phase: 'scanning' | 'measuring';
   readonly completed: number;
   readonly total: number;
   readonly warmups: number;
@@ -44,6 +51,10 @@ export interface MeasureProgress {
 export interface MeasureOutcome {
   readonly runs: RunResult[];
   readonly chromiumVersion: string;
+  /** Present only for a scanned run: every element tried, slowest first. */
+  readonly elements?: ElementResult[];
+  /** The element the repeats were run against. */
+  readonly measuredSelector?: string;
 }
 
 /**
@@ -59,32 +70,196 @@ export const LAUNCH_OPTIONS = {
 export async function measureScenario(options: MeasureOptions): Promise<MeasureOutcome> {
   const browser = await chromium.launch({ ...LAUNCH_OPTIONS, args: launchArgs(options) });
   try {
-    const runs: RunResult[] = [];
-    const total = options.warmups + options.repeats;
-
-    // One run at a time: concurrent pages would contend for the same CPU budget and
-    // make the throttling meaningless.
-    for (let index = 0; index < total; index++) {
-      options.onProgress?.({ completed: index, total, warmups: options.warmups });
-      const collected = await runOnce(browser, options);
-      const isWarmup = index < options.warmups;
-      if (isWarmup) continue;
-
-      const run = toRunResult(collected, runs.length + 1);
-      runs.push(run);
-      options.onRun?.(run, options.repeats);
+    if (isScan(options.target)) {
+      return await scanThenMeasure(browser, options);
     }
-
-    options.onProgress?.({ completed: total, total, warmups: options.warmups });
-    return { runs, chromiumVersion: browser.version() };
+    const selector = targetSelector(options.target);
+    if (selector === null) throw new Error('no element to interact with');
+    return {
+      runs: await measurePasses(browser, options, selector),
+      chromiumVersion: browser.version(),
+    };
   } finally {
     await browser.close();
   }
 }
 
-async function runOnce(browser: Browser, options: MeasureOptions): Promise<Collected> {
-  const { target, throttling, origin } = options;
-  const context: BrowserContext = await browser.newContext({
+/**
+ * Tries every interactive element once, then measures the slowest one properly.
+ *
+ * A single probe is noisy, which is why it only decides *which* element to look at: the
+ * headline numbers and the script attribution all come from the repeats that follow.
+ */
+async function scanThenMeasure(browser: Browser, options: MeasureOptions): Promise<MeasureOutcome> {
+  const candidates = await discoverCandidates(browser, options);
+  if (candidates.length === 0) {
+    throw new Error(
+      'Nothing on the page could be tapped. Links that lead to another page are skipped, ' +
+        'so a page of only links has nothing to measure.',
+    );
+  }
+
+  const probed: ElementResult[] = [];
+  for (const [index, candidate] of candidates.entries()) {
+    options.onProgress?.({
+      phase: 'scanning',
+      completed: index,
+      total: candidates.length,
+      warmups: 0,
+    });
+    probed.push(await probe(browser, options, candidate));
+  }
+  options.onProgress?.({
+    phase: 'scanning',
+    completed: candidates.length,
+    total: candidates.length,
+    warmups: 0,
+  });
+
+  const slowest = pickSlowest(probed);
+  if (slowest === null) {
+    const reasons = probed.map((element) => `${element.selector}: ${element.skipped}`).join('; ');
+    throw new Error(`None of the ${probed.length} elements found could be measured. ${reasons}`);
+  }
+
+  const runs = await measurePasses(browser, options, slowest.selector);
+  return {
+    runs,
+    chromiumVersion: browser.version(),
+    elements: probed
+      .map((element) => ({ ...element, chosen: element.selector === slowest.selector }))
+      .sort(bySlowestFirst),
+    measuredSelector: slowest.selector,
+  };
+}
+
+/** Prefers a measured element; an unmeasurable one is never chosen. */
+function pickSlowest(probed: readonly ElementResult[]): ElementResult | null {
+  const measured = probed.filter((element) => element.skipped === null);
+  if (measured.length === 0) return null;
+  return [...measured].sort(bySlowestFirst)[0] ?? null;
+}
+
+/**
+ * Slowest first, and where two are equally slow the one that moves the page more wins.
+ * A tie on latency is common on a quick page, and the element that also shifts the layout
+ * is the more interesting of the two to look at closely.
+ */
+function bySlowestFirst(a: ElementResult, b: ElementResult): number {
+  if (a.skipped !== null && b.skipped === null) return 1;
+  if (b.skipped !== null && a.skipped === null) return -1;
+
+  const byLatency = (b.latencyMs ?? -1) - (a.latencyMs ?? -1);
+  if (byLatency !== 0) return byLatency;
+  return b.shiftAfterInteraction - a.shiftAfterInteraction;
+}
+
+async function discoverCandidates(browser: Browser, options: MeasureOptions): Promise<Candidate[]> {
+  const context = await newContext(browser, options);
+  try {
+    const page = await context.newPage();
+    const response = await page.goto(targetHref(options.target, options.origin), {
+      waitUntil: 'load',
+      timeout: NAVIGATION_TIMEOUT_MS,
+    });
+    assertLandedWhereExpected(options.target, page.url(), response?.status());
+    await page.waitForTimeout(targetSettleMs(options.target));
+    return await page.evaluate(findCandidates, MAX_CANDIDATES);
+  } finally {
+    await context.close();
+  }
+}
+
+/** One tap on one element, recorded even when it cannot be measured. */
+async function probe(
+  browser: Browser,
+  options: MeasureOptions,
+  candidate: Candidate,
+): Promise<ElementResult> {
+  const base = {
+    selector: candidate.selector,
+    label: candidate.label,
+    tag: candidate.tag,
+    chosen: false,
+  };
+
+  try {
+    const { collected, navigated } = await runOnce(
+      browser,
+      options,
+      candidate.selector,
+      PROBE_INTERACTION_TIMEOUT_MS,
+    );
+    if (navigated) {
+      // Timing a page load and calling it an interaction would be a lie.
+      return { ...base, latencyMs: null, clsOfficial: 0, shiftAfterInteraction: 0, scripts: [],
+        skipped: 'tapping it left the page' };
+    }
+    const run = toRunResult(collected, 1);
+    return {
+      ...base,
+      latencyMs: run.latencyMs,
+      clsOfficial: run.clsOfficial,
+      shiftAfterInteraction: run.shiftAfterInteraction,
+      scripts: run.scripts,
+      skipped: null,
+    };
+  } catch (error) {
+    return { ...base, latencyMs: null, clsOfficial: 0, shiftAfterInteraction: 0, scripts: [],
+      skipped: describeProbeFailure(error) };
+  }
+}
+
+/** Turns a probe's failure into something worth reading in the report. */
+function describeProbeFailure(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/Timeout .* exceeded/i.test(message)) {
+    return 'it would not take a tap, so it may be hidden or covered';
+  }
+  if (/intercepts pointer events/i.test(message)) {
+    return 'something else on the page sits on top of it';
+  }
+  return (message.split('\n')[0] ?? 'it could not be tapped').slice(0, 160);
+}
+
+/** The measured repeats, after the discarded warm-ups. */
+async function measurePasses(
+  browser: Browser,
+  options: MeasureOptions,
+  selector: string,
+): Promise<RunResult[]> {
+  const runs: RunResult[] = [];
+  const total = options.warmups + options.repeats;
+
+  // One run at a time: concurrent pages would contend for the same CPU budget and
+  // make the throttling meaningless.
+  for (let index = 0; index < total; index++) {
+    options.onProgress?.({
+      phase: 'measuring',
+      completed: index,
+      total,
+      warmups: options.warmups,
+    });
+    const { collected } = await runOnce(browser, options, selector);
+    if (index < options.warmups) continue;
+    const run = toRunResult(collected, runs.length + 1);
+    runs.push(run);
+    options.onRun?.(run, options.repeats);
+  }
+  options.onProgress?.({ phase: 'measuring', completed: total, total, warmups: options.warmups });
+  return runs;
+}
+
+interface PassOutcome {
+  readonly collected: Collected;
+  /** True when the tap took the browser somewhere else. */
+  readonly navigated: boolean;
+}
+
+/** A fresh context, so no cache or JIT state carries over between passes. */
+async function newContext(browser: Browser, options: MeasureOptions): Promise<BrowserContext> {
+  const { throttling } = options;
+  return browser.newContext({
     viewport: { width: throttling.device.width, height: throttling.device.height },
     deviceScaleFactor: throttling.device.deviceScaleFactor,
     hasTouch: throttling.device.hasTouch,
@@ -92,6 +267,16 @@ async function runOnce(browser: Browser, options: MeasureOptions): Promise<Colle
     // A user-supplied page must not be able to start a download in the worker.
     acceptDownloads: false,
   });
+}
+
+async function runOnce(
+  browser: Browser,
+  options: MeasureOptions,
+  selector: string,
+  interactionTimeoutMs = INTERACTION_TIMEOUT_MS,
+): Promise<PassOutcome> {
+  const { target, throttling, origin } = options;
+  const context = await newContext(browser, options);
 
   try {
     await context.addInitScript(installCollectors);
@@ -115,10 +300,10 @@ async function runOnce(browser: Browser, options: MeasureOptions): Promise<Colle
       timeout: NAVIGATION_TIMEOUT_MS,
     });
     assertLandedWhereExpected(target, page.url(), response?.status());
+    const landedAt = withoutHash(page.url());
 
     await page.waitForTimeout(targetSettleMs(target));
 
-    const selector = targetSelector(target);
     // On an unknown page the element may simply not be there; say so plainly rather than
     // letting it surface as an opaque timeout.
     if ((await page.locator(selector).count()) === 0) {
@@ -129,17 +314,29 @@ async function runOnce(browser: Browser, options: MeasureOptions): Promise<Colle
       if (window.__inpLab) window.__inpLab.interactionMark = performance.now();
     });
 
-    await page.tap(selector, { timeout: INTERACTION_TIMEOUT_MS });
+    await page.locator(selector).first().tap({ timeout: interactionTimeoutMs });
 
     // Long enough for late shifts and the final frame to be observed.
     await page.waitForTimeout(targetQuietMs(target));
 
+    if (withoutHash(page.url()) !== landedAt) {
+      return { collected: emptyCollection(), navigated: true };
+    }
+
     const collected = await page.evaluate(() => window.__inpLab ?? null);
     if (collected === null) throw new Error('in-page collectors were not installed');
-    return collected;
+    return { collected, navigated: false };
   } finally {
     await context.close();
   }
+}
+
+function withoutHash(url: string): string {
+  return url.split('#')[0] ?? url;
+}
+
+function emptyCollection(): Collected {
+  return { events: [], frames: [], shifts: [], interactionMark: null, frameObserverUnsupported: false };
 }
 
 /**

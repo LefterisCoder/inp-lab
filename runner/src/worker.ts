@@ -167,10 +167,11 @@ async function runJob(job: RunJob, server: FixtureServer, channel: Channel): Pro
     origin: server.origin,
     repeats: job.repeats,
     warmups: config.warmups,
-    onProgress: ({ completed, total, warmups }) => {
+    onProgress: ({ phase, completed, total, warmups }) => {
       publish(channel, config.progressRoutingKey, {
         runId: job.runId,
         status: 'progress',
+        phase,
         completed,
         total,
         warmups,
@@ -204,7 +205,8 @@ async function resolveTarget(job: RunJob): Promise<Target> {
   if (!checked.ok) {
     throw new Error(checked.reason);
   }
-  return urlTarget(checked, job.selector as string);
+  // No selector means the run scans the page and measures the slowest element itself.
+  return urlTarget(checked, job.selector ?? null);
 }
 
 function publish(channel: Channel, routingKey: string, event: RunEvent): void {

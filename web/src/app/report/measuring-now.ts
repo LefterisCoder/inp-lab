@@ -26,11 +26,12 @@ interface Tick {
   readonly active: boolean;
 }
 
-/** Index of the step that shows the per-repeat ticks. */
-const REPLAY_STEP = 2;
-
-const STEPS: ReadonlyArray<readonly [string, string]> = [
-  ['Open Chromium', 'Under throttling, with its own sandbox on'],
+const OPEN: readonly [string, string] = ['Open Chromium', 'Under throttling, with its own sandbox on'];
+const SCAN: readonly [string, string] = [
+  'Scan the page',
+  'Tap each interactive element once to find the slowest',
+];
+const REST: ReadonlyArray<readonly [string, string]> = [
   ['Warm-up run', 'Discarded, so it never reaches the report'],
   ['Replay the interaction', 'A fresh browser context each time, one at a time'],
   ['Build the report', 'The median, the scripts responsible and anything that moved'],
@@ -72,18 +73,32 @@ export class MeasuringNow implements OnDestroy {
 
   protected readonly queued = computed(() => this.run().status === 'QUEUED');
 
+  /** A URL run with no selector works out for itself what is worth tapping. */
+  protected readonly scanning = computed(
+    () => this.run().url !== null && this.run().selector === null,
+  );
+
+  private readonly stepNames = computed(() =>
+    this.scanning() ? [OPEN, SCAN, ...REST] : [OPEN, ...REST],
+  );
+
+  /** Index of the step that carries the per-repeat ticks. */
+  private readonly replayStep = computed(() => (this.scanning() ? 3 : 2));
+
   protected readonly hasProgress = computed(() => this.run().progress !== null);
 
   /** How many measured repeats have finished; warm-ups do not count. */
   private readonly finishedRepeats = computed(() => {
     const progress = this.run().progress;
-    if (progress === null) return 0;
+    if (progress === null || progress.phase === 'scanning') return 0;
     return Math.max(0, Math.min(progress.completed - progress.warmups, this.repeatCount()));
   });
 
   private readonly repeatCount = computed(() => {
     const progress = this.run().progress;
-    return progress === null ? this.run().repeats : Math.max(0, progress.total - progress.warmups);
+    return progress === null || progress.phase === 'scanning'
+      ? this.run().repeats
+      : Math.max(0, progress.total - progress.warmups);
   });
 
   /** Which checklist step the worker is on, or -1 while the run is still queued. */
@@ -93,25 +108,30 @@ export class MeasuringNow implements OnDestroy {
 
     const progress = run.progress;
     if (progress === null) return 0;
-    if (progress.completed < progress.warmups) return 1;
-    if (progress.completed < progress.total) return REPLAY_STEP;
-    return 3;
+    // While scanning, the run has not reached the warm-up yet.
+    if (progress.phase === 'scanning') return this.scanning() ? 1 : 0;
+
+    const replay = this.replayStep();
+    if (progress.completed < progress.warmups) return replay - 1;
+    if (progress.completed < progress.total) return replay;
+    return replay + 1;
   });
 
   protected readonly steps = computed<Step[]>(() => {
     const active = this.activeStep();
-    return STEPS.map(([name, note], index) => ({
+    const replay = this.replayStep();
+    return this.stepNames().map(([name, note], index) => ({
       name,
       note,
       done: index < active,
       active: index === active,
-      showRepeats: index === REPLAY_STEP,
+      showRepeats: index === replay,
     }));
   });
 
   protected readonly ticks = computed<Tick[]>(() => {
     const finished = this.finishedRepeats();
-    const onReplay = this.activeStep() === REPLAY_STEP;
+    const onReplay = this.activeStep() === this.replayStep();
     return Array.from({ length: this.repeatCount() }, (_unused, index) => ({
       index,
       done: index < finished,
@@ -122,9 +142,10 @@ export class MeasuringNow implements OnDestroy {
   protected readonly countLabel = computed(() => {
     const total = this.repeatCount();
     const active = this.activeStep();
+    const replay = this.replayStep();
 
-    if (active > REPLAY_STEP) return `${total} of ${total} done`;
-    if (active < REPLAY_STEP) {
+    if (active > replay) return `${total} of ${total} done`;
+    if (active < replay) {
       // Nothing has been measured yet, and with no progress yet nothing is claimed.
       return this.hasProgress() || this.queued()
         ? `${total} to go`
@@ -137,7 +158,14 @@ export class MeasuringNow implements OnDestroy {
   protected readonly statusLine = computed(() => {
     const active = this.activeStep();
     if (active < 0) return 'Waiting for a worker';
-    return active === REPLAY_STEP ? this.countLabel() : (STEPS[active]?.[0] ?? 'Measuring');
+
+    const progress = this.run().progress;
+    if (progress?.phase === 'scanning' && this.scanning()) {
+      return `Scanning the page: ${progress.completed} of ${progress.total} elements`;
+    }
+    return active === this.replayStep()
+      ? this.countLabel()
+      : (this.stepNames()[active]?.[0] ?? 'Measuring');
   });
 
   protected readonly elapsed = computed(() => {

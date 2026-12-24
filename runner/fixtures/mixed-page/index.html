@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mixed page</title>
+<link rel="stylesheet" href="/shared/base.css">
+</head>
+<body>
+<h1>Mixed page</h1>
+
+<!-- Several things to tap, only one of which is slow. A scan has to find it. -->
+<button id="cheap-one">Cheap one</button>
+<button id="cheap-two">Cheap two</button>
+<button id="expensive">Expensive</button>
+<a href="https://example.com/elsewhere">A link that leaves the page</a>
+<a id="in-page" href="#section">An in-page link</a>
+
+<nav id="menu" class="panel" hidden>
+  <a href="#a">Products</a> · <a href="#b">Pricing</a>
+</nav>
+
+<article id="section">
+  <p>Paragraph one of the article body, present so that an inserted element above it
+     produces a measurable layout shift rather than moving nothing at all.</p>
+  <p>Paragraph two continues the article body with more text occupying vertical space
+     inside the viewport.</p>
+</article>
+<script src="/mixed-page/page.js"></script>
+</body>
+</html>

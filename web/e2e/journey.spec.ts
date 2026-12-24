@@ -117,12 +117,31 @@ test('measures a public URL given a selector', async ({ page }) => {
   });
 });
 
+test('scans a page and names the slow element itself', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: 'Any public URL' }).click();
+
+  // No selector: the run has to work out what is worth tapping.
+  await page.getByLabel('Page address').fill('https://www.wikipedia.org/');
+  await page.getByLabel('Repeats').fill('2');
+  await page.getByRole('button', { name: 'Measure it' }).click();
+
+  await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible({
+    timeout: 240_000,
+  });
+
+  await expect(page.getByRole('heading', { name: 'What the scan tried' })).toBeVisible();
+  // Exactly one element is the one the repeats ran against.
+  await expect(page.locator('.chosen-tag')).toHaveCount(1);
+  await expect(page.locator('.chosen-row .mono')).not.toBeEmpty();
+});
+
 test('refuses a private address from the form, with a reason', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('radio', { name: 'Any public URL' }).click();
 
   await page.getByLabel('Page address').fill('http://169.254.169.254/latest/meta-data/');
-  await page.getByLabel('Element to tap').fill('#anything');
   await page.getByRole('button', { name: 'Measure it' }).click();
 
   // The page says why, and stays put rather than queueing anything.

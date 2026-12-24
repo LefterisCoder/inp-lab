@@ -5,10 +5,11 @@ import { ReportView } from './report-view';
 
 function reportWith(overrides: Partial<Report['summary']> = {}, runs: Report['runs'] = []): Report {
   return {
-    reportVersion: 2,
+    reportVersion: 3,
     generatedAt: '2026-12-22T20:00:00.000Z',
     metric: { id: 'lab-interaction-latency', label: 'lab interaction latency', note: 'not INP' },
     target: {
+      scanned: false,
       kind: 'fixture',
       name: 'slow-menu',
       title: 'Menu with an expensive click handler',
