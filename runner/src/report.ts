@@ -33,6 +33,11 @@ export interface Report {
     readonly interaction: string;
     /** True when the run chose the element itself rather than being told one. */
     readonly scanned: boolean;
+    /**
+     * Set when the measured interaction was a single-page app route change, naming where
+     * it went. The document never reloaded, so this is an interaction, not a page load.
+     */
+    readonly routeChangedTo: string | null;
   };
   readonly throttling: {
     readonly name: string;
@@ -78,6 +83,8 @@ export function buildReport(options: BuildReportOptions): Report {
       // A scan reports the element it settled on, not the fact that it looked.
       interaction: measuredSelector === undefined ? targetInteraction(target) : `tap ${measuredSelector}`,
       scanned: measuredSelector !== undefined,
+      routeChangedTo:
+        elements?.find((element) => element.selector === measuredSelector)?.routeChangedTo ?? null,
     },
     throttling: {
       name: throttling.name,

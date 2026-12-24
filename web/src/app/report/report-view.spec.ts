@@ -10,6 +10,7 @@ function reportWith(overrides: Partial<Report['summary']> = {}, runs: Report['ru
     metric: { id: 'lab-interaction-latency', label: 'lab interaction latency', note: 'not INP' },
     target: {
       scanned: false,
+      routeChangedTo: null,
       kind: 'fixture',
       name: 'slow-menu',
       title: 'Menu with an expensive click handler',
@@ -32,6 +33,38 @@ function reportWith(overrides: Partial<Report['summary']> = {}, runs: Report['ru
       topScripts: [],
       ...overrides,
     },
+  };
+}
+
+function scannedReport(elements: Report['elements']): Report {
+  const base = reportWith();
+  return {
+    ...base,
+    target: {
+      kind: 'url',
+      name: 'example.com',
+      title: 'https://example.com/car',
+      interaction: 'tap #to-results',
+      scanned: true,
+      routeChangedTo: elements?.find((element) => element.chosen)?.routeChangedTo ?? null,
+    },
+    elements,
+  };
+}
+
+function element(overrides: Partial<NonNullable<Report['elements']>[number]> = {}) {
+  return {
+    selector: '#to-results',
+    label: 'Results',
+    tag: 'a',
+    latencyMs: 180,
+    clsOfficial: 0,
+    shiftAfterInteraction: 0.05,
+    scripts: [],
+    skipped: null,
+    routeChangedTo: null,
+    chosen: true,
+    ...overrides,
   };
 }
 
@@ -134,5 +167,42 @@ describe('ReportView', () => {
 
     expect(text).toContain('Input delay');
     expect(text).toContain('187.7');
+  });
+});
+
+describe('ReportView on a scanned page', () => {
+  it('says which page and element the measurement came from', () => {
+    const text = render(scannedReport([element()])).nativeElement.textContent as string;
+    expect(text).toContain('Found on');
+    expect(text).toContain('/car');
+    expect(text).toContain('#to-results');
+  });
+
+  it('says where a route change went, and that the page did not reload', () => {
+    const text = render(scannedReport([element({ routeChangedTo: '/car/results' })])).nativeElement
+      .textContent as string;
+    expect(text).toContain('/car/results');
+    expect(text).toContain('without reloading the page');
+  });
+
+  it('explains that INP and CLS do not reset on a route change', () => {
+    const text = render(scannedReport([element({ routeChangedTo: '/car/results' })])).nativeElement
+      .textContent as string;
+    expect(text).toContain('This page routes in the browser');
+    expect(text).toContain('do not reset on a route change');
+    expect(text).toContain('keep counting toward');
+  });
+
+  it('leaves the single-page-app note out when nothing routed', () => {
+    // An ordinary page should not be told about a problem it does not have.
+    const text = render(scannedReport([element({ routeChangedTo: null })])).nativeElement
+      .textContent as string;
+    expect(text).not.toContain('This page routes in the browser');
+  });
+
+  it('marks the route a link went to in the element table', () => {
+    const fixture = render(scannedReport([element({ routeChangedTo: '/car/results' })]));
+    const tag = fixture.nativeElement.querySelector('.route-tag') as HTMLElement;
+    expect(tag.textContent?.trim()).toBe('→ /car/results');
   });
 });

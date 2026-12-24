@@ -106,3 +106,41 @@ summary {
   font-weight: 600;
   white-space: nowrap;
 }
+
+.found-on {
+  margin: 0 0 0.75rem;
+  color: var(--ink-muted);
+}
+
+.route-tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.spa-note {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface-sunken);
+}
+
+.spa-note h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.spa-note p {
+  margin: 0 0 0.5rem;
+  color: var(--ink-muted);
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+.spa-note p:last-child {
+  margin-bottom: 0;
+}

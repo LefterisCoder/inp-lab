@@ -2,7 +2,12 @@ import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { attributeScripts, longestInteraction } from './attribution.ts';
 import { cumulativeLayoutShift, shiftAfterInteraction } from './cls.ts';
 import { installCollectors } from './collect.ts';
-import { findCandidates, MAX_CANDIDATES, type Candidate } from './discover.ts';
+import {
+  findCandidates,
+  MAX_CANDIDATES,
+  MAX_SAME_ORIGIN_LINKS,
+  type Candidate,
+} from './discover.ts';
 import {
   isScan,
   targetHref,
@@ -164,7 +169,10 @@ async function discoverCandidates(browser: Browser, options: MeasureOptions): Pr
     });
     assertLandedWhereExpected(options.target, page.url(), response?.status());
     await page.waitForTimeout(targetSettleMs(options.target));
-    return await page.evaluate(findCandidates, MAX_CANDIDATES);
+    return await page.evaluate(findCandidates, {
+      max: MAX_CANDIDATES,
+      maxSameOriginLinks: MAX_SAME_ORIGIN_LINKS,
+    });
   } finally {
     await context.close();
   }
@@ -181,23 +189,23 @@ async function probe(
     label: candidate.label,
     tag: candidate.tag,
     chosen: false,
+    routeChangedTo: null,
   };
 
   try {
-    const { collected, navigated } = await runOnce(
-      browser,
-      options,
-      candidate.selector,
-      PROBE_INTERACTION_TIMEOUT_MS,
-    );
-    if (navigated) {
+    const outcome = await runOnce(browser, options, candidate.selector, PROBE_INTERACTION_TIMEOUT_MS);
+    if (outcome.documentReloaded) {
       // Timing a page load and calling it an interaction would be a lie.
       return { ...base, latencyMs: null, clsOfficial: 0, shiftAfterInteraction: 0, scripts: [],
-        skipped: 'tapping it left the page' };
+        skipped: 'tapping it loaded another page' };
     }
-    const run = toRunResult(collected, 1);
+
+    const run = toRunResult(outcome.collected, 1);
     return {
       ...base,
+      // A route change handled in the browser is an interaction, and usually the
+      // heaviest one a single-page app performs.
+      routeChangedTo: outcome.routeChangedTo,
       latencyMs: run.latencyMs,
       clsOfficial: run.clsOfficial,
       shiftAfterInteraction: run.shiftAfterInteraction,
@@ -240,7 +248,13 @@ async function measurePasses(
       total,
       warmups: options.warmups,
     });
-    const { collected } = await runOnce(browser, options, selector);
+    const outcome = await runOnce(browser, options, selector);
+    if (outcome.documentReloaded) {
+      throw new Error(
+        `Tapping "${selector}" loaded another page, so there is no interaction to time.`,
+      );
+    }
+    const collected = outcome.collected;
     if (index < options.warmups) continue;
     const run = toRunResult(collected, runs.length + 1);
     runs.push(run);
@@ -252,8 +266,13 @@ async function measurePasses(
 
 interface PassOutcome {
   readonly collected: Collected;
-  /** True when the tap took the browser somewhere else. */
-  readonly navigated: boolean;
+  /** True when the tap threw the document away and loaded another one. */
+  readonly documentReloaded: boolean;
+  /**
+   * Where a single-page app routed to, if it did. The document survived, so this was an
+   * interaction worth timing rather than a page load.
+   */
+  readonly routeChangedTo: string | null;
 }
 
 /** A fresh context, so no cache or JIT state carries over between passes. */
@@ -304,6 +323,15 @@ async function runOnce(
 
     await page.waitForTimeout(targetSettleMs(target));
 
+    // Stamps this document. A client-side route change keeps it; a real page load does
+    // not. That is the only reliable way to tell a router from a navigation, because the
+    // URL changes either way.
+    const documentStamp = await page.evaluate(() => {
+      const stamp = `doc-${Math.random().toString(36).slice(2)}`;
+      (window as unknown as Record<string, string>)['__inpLabDocument'] = stamp;
+      return stamp;
+    });
+
     // On an unknown page the element may simply not be there; say so plainly rather than
     // letting it surface as an opaque timeout.
     if ((await page.locator(selector).count()) === 0) {
@@ -319,13 +347,23 @@ async function runOnce(
     // Long enough for late shifts and the final frame to be observed.
     await page.waitForTimeout(targetQuietMs(target));
 
-    if (withoutHash(page.url()) !== landedAt) {
-      return { collected: emptyCollection(), navigated: true };
+    const stampSurvived = await page.evaluate(
+      (stamp) => (window as unknown as Record<string, string>)['__inpLabDocument'] === stamp,
+      documentStamp,
+    );
+    if (!stampSurvived) {
+      return { collected: emptyCollection(), documentReloaded: true, routeChangedTo: null };
     }
 
     const collected = await page.evaluate(() => window.__inpLab ?? null);
     if (collected === null) throw new Error('in-page collectors were not installed');
-    return { collected, navigated: false };
+
+    const landedNow = withoutHash(page.url());
+    return {
+      collected,
+      documentReloaded: false,
+      routeChangedTo: landedNow === landedAt ? null : pathOf(landedNow),
+    };
   } finally {
     await context.close();
   }
@@ -333,6 +371,16 @@ async function runOnce(
 
 function withoutHash(url: string): string {
   return url.split('#')[0] ?? url;
+}
+
+/** Route changes read better as a path than as a whole address. */
+function pathOf(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return url;
+  }
 }
 
 function emptyCollection(): Collected {

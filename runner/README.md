@@ -181,11 +181,32 @@ Given a URL with no selector, the run works out for itself what is worth tapping
 
 The report lists every element it tried, slowest first, with the one it settled on marked.
 
-**Links that lead to another page are skipped.** Tapping one times a page load rather than
-an interaction, and on real pages they outnumber everything else several times over — of
-34 visible interactive elements on wikipedia.org, 29 are such links. Anything that
-navigates despite the filter is caught after the tap and reported as skipped rather than
-given a misleading number, as are elements that will not take a tap at all.
+**Links to another site are skipped**, because tapping one times a page load rather than
+an interaction. Same-origin links are kept and tried, capped at five so a content site's
+navigation does not crowd out its buttons.
+
+Whether a link actually left the page is decided **after** the tap, not guessed from its
+href. The run stamps the document before tapping and checks the stamp afterwards:
+
+| Stamp | URL | Verdict |
+|---|---|---|
+| gone | changed | the document reloaded — skipped, there is no interaction to time |
+| survived | changed | a **route change**, handled in the browser: a real interaction |
+| survived | unchanged | an ordinary in-page interaction |
+
+That matters for single-page apps, where route links are usually the heaviest interaction
+on the page. Guessing from the href would have discarded every one of them.
+
+### What a single-page app means for the metrics
+
+In the field, INP and CLS do **not** reset when a route changes: the document never
+unloads, so interactions and shifts on a later route keep counting toward the address the
+visitor first landed on. One slow route can define the score of a page that was never
+itself slow.
+
+This runner measures one route in isolation, which is what makes its attribution usable.
+It is not what a whole visit accumulates — the report says so whenever it detects routing,
+and measuring each route in turn is the way to see the rest.
 
 A single probe is noisy, so it only decides *which* element to look at. Where two are
 equally slow, the one that also moves the page wins, since that is the more interesting of

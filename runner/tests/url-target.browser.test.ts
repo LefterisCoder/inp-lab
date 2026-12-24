@@ -178,3 +178,49 @@ describe('choosing between equally slow elements', () => {
     expect(outcome.measuredSelector).toBe('#shifts');
   }, 180_000);
 });
+
+describe('a single-page app', () => {
+  it('measures a route change instead of discarding it as an exit', async () => {
+    const validated = await pretendPublic('/spa/');
+    const outcome = await measureScenario({
+      target: urlTarget(validated, null),
+      throttling: findThrottling('none'),
+      origin: server.origin,
+      repeats: 1,
+      warmups: 0,
+    });
+
+    const results = outcome.elements?.find((element) => element.selector === '#to-results');
+    expect(results, 'the route link should have been tried').toBeDefined();
+    expect(results?.skipped).toBeNull();
+    // The document survived, so this was an interaction and not a page load.
+    expect(results?.routeChangedTo).toBe('/spa/results');
+  }, 180_000);
+
+  it('picks the route change when it is the slowest thing on the page', async () => {
+    const validated = await pretendPublic('/spa/');
+    const outcome = await measureScenario({
+      target: urlTarget(validated, null),
+      throttling: findThrottling('none'),
+      origin: server.origin,
+      repeats: 2,
+      warmups: 0,
+    });
+
+    expect(outcome.measuredSelector).toBe('#to-results');
+    expect(outcome.elements?.[0]?.selector).toBe('#to-results');
+  }, 180_000);
+
+  it('still refuses a link that leaves the site', async () => {
+    const validated = await pretendPublic('/spa/');
+    const outcome = await measureScenario({
+      target: urlTarget(validated, null),
+      throttling: findThrottling('none'),
+      repeats: 1,
+      warmups: 0,
+      origin: server.origin,
+    });
+
+    expect(outcome.elements?.some((element) => element.selector === '#offsite')).toBe(false);
+  }, 180_000);
+});

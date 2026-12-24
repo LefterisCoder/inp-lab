@@ -6,20 +6,33 @@ export interface Candidate {
   readonly label: string;
   readonly tag: string;
   readonly inViewport: boolean;
+  /** A same-origin link, which in a single-page app is usually a route change. */
+  readonly sameOriginLink: boolean;
 }
 
 /** Nothing good comes of tapping more than this; real pages offer about five. */
 export const MAX_CANDIDATES = 10;
 
 /**
+ * Same-origin links are worth trying, because in a single-page app they are route
+ * changes rather than page loads. A content site has dozens of them though, so they are
+ * capped to leave room for the buttons.
+ */
+export const MAX_SAME_ORIGIN_LINKS = 5;
+
+/**
  * Finds the interactive elements on a page, running in the page itself.
  *
- * Links that leave the page are skipped: tapping one measures a navigation rather than an
- * interaction, the script attribution becomes meaningless, and they outnumber everything
- * else several times over. Anything that navigates despite this is caught after the tap
- * and reported as skipped rather than given a misleading number.
+ * The caps arrive as an argument because this function is serialised into the browser:
+ * anything outside it, module constants included, does not exist there.
+ *
+ * Links to another site are skipped: tapping one measures a page load rather than an
+ * interaction. Same-origin links are kept, because a single-page app routes them in the
+ * browser and the resulting route change is a real interaction — often the slowest one on
+ * the page. Whether a link actually reloaded the document is decided after the tap, not
+ * guessed from its href.
  */
-export function findCandidates(limit: number): Candidate[] {
+export function findCandidates(limits: { max: number; maxSameOriginLinks: number }): Candidate[] {
   const SELECTOR = [
     'button',
     '[role=button]',
@@ -44,16 +57,32 @@ export function findCandidates(limit: number): Candidate[] {
     return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0.05;
   };
 
-  const navigatesAway = (element: Element): boolean => {
+  /** Definitely leaves: another origin, another tab, a download, or a non-web scheme. */
+  const leavesTheSite = (element: Element): boolean => {
+    if (element.tagName !== 'A') return false;
+    if (element.hasAttribute('download')) return true;
+    if (element.getAttribute('target') === '_blank') return true;
+
+    const href = element.getAttribute('href');
+    if (href === null || href === '' || href.startsWith('#')) return false;
+    if (/^(mailto|tel|javascript|sms):/i.test(href)) return true;
+    try {
+      return new URL(href, location.href).origin !== location.origin;
+    } catch {
+      return true;
+    }
+  };
+
+  /** A same-origin link to somewhere else, which a router may well handle in the browser. */
+  const isSameOriginLink = (element: Element): boolean => {
     if (element.tagName !== 'A') return false;
     const href = element.getAttribute('href');
     if (href === null || href === '' || href.startsWith('#')) return false;
-    if (/^(mailto|tel|javascript):/i.test(href)) return true;
     try {
       const target = new URL(href, location.href);
-      return target.href.split('#')[0] !== location.href.split('#')[0];
+      return target.origin === location.origin && target.href.split('#')[0] !== location.href.split('#')[0];
     } catch {
-      return true;
+      return false;
     }
   };
 
@@ -117,7 +146,7 @@ export function findCandidates(limit: number): Candidate[] {
   const seen = new Set<string>();
 
   for (const element of document.querySelectorAll(SELECTOR)) {
-    if (!isVisible(element) || isDisabled(element) || navigatesAway(element)) continue;
+    if (!isVisible(element) || isDisabled(element) || leavesTheSite(element)) continue;
 
     const selector = selectorOf(element);
     if (selector === null || seen.has(selector)) continue;
@@ -129,10 +158,21 @@ export function findCandidates(limit: number): Candidate[] {
       label: labelOf(element),
       tag: element.tagName.toLowerCase(),
       inViewport: rect.top < innerHeight && rect.bottom > 0,
+      sameOriginLink: isSameOriginLink(element),
     });
   }
 
-  // What a visitor can see comes first; everything else keeps document order.
-  found.sort((a, b) => Number(b.inViewport) - Number(a.inViewport));
-  return found.slice(0, limit);
+  // Buttons and controls first, then route links, and within each what a visitor can see.
+  const rank = (candidate: Candidate) =>
+    Number(candidate.sameOriginLink) * 2 + Number(!candidate.inViewport);
+  found.sort((a, b) => rank(a) - rank(b));
+
+  let links = 0;
+  const kept: Candidate[] = [];
+  for (const candidate of found) {
+    if (candidate.sameOriginLink && ++links > limits.maxSameOriginLinks) continue;
+    kept.push(candidate);
+    if (kept.length === limits.max) break;
+  }
+  return kept;
 }

@@ -99,6 +99,11 @@ export interface ElementResult {
   readonly scripts: ScriptAttribution[];
   /** Set when this element could not be measured, and why. */
   readonly skipped: string | null;
+  /**
+   * The path a single-page app routed to when this was tapped. A real interaction, not an
+   * exit: the document never reloaded.
+   */
+  readonly routeChangedTo: string | null;
   /** True for the element the full repeats were then run against. */
   readonly chosen: boolean;
 }

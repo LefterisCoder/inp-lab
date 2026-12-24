@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car (single-page app)</title>
+<link rel="stylesheet" href="/shared/base.css">
+</head>
+<body>
+<h1>Car</h1>
+
+<!-- Routed in the browser: the document never reloads, so these are interactions. -->
+<nav>
+  <a id="to-results" href="/spa/results">Results</a>
+  <a id="to-details" href="/spa/details">Details</a>
+  <a id="offsite" href="https://example.com/elsewhere">Another site</a>
+</nav>
+
+<button id="filter">Filter</button>
+
+<main id="view">
+  <p>Browse cars.</p>
+  <p>Paragraph two of the view, so an element inserted above it moves something.</p>
+</main>
+<script src="/spa/app.js"></script>
+</body>
+</html>

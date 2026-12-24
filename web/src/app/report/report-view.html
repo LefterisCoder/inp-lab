@@ -1,6 +1,16 @@
 <section class="card">
   <h2>Lab interaction latency</h2>
 
+  @if (report().target.scanned) {
+    <p class="found-on">
+      Found on <code>{{ measuredAt().page }}</code>, tapping
+      <code>{{ report().target.interaction.replace('tap ', '') }}</code>
+      @if (measuredAt().routedTo; as routedTo) {
+        — which routes to <code>{{ routedTo }}</code> without reloading the page.
+      }
+    </p>
+  }
+
   @if (summary().latencyMs; as latency) {
     <p class="headline">
       <span class="value">{{ latency.median | number: '1.0-1' }}</span>
@@ -75,7 +85,12 @@
                   <span class="chosen-tag">measured</span>
                 }
               </td>
-              <td class="mono">{{ element.selector }}</td>
+              <td class="mono">
+                {{ element.selector }}
+                @if (element.routeChangedTo; as routedTo) {
+                  <span class="route-tag">→ {{ routedTo }}</span>
+                }
+              </td>
               <td class="num">
                 @if (element.skipped) {
                   <span class="note">{{ element.skipped }}</span>
@@ -97,6 +112,28 @@
       A single tap each is noisy, so it only decides which element to look at. The median
       and the script attribution come from the repeats that followed.
     </p>
+
+    @if (hasRouteChange()) {
+      <div class="spa-note">
+        <h3>This page routes in the browser</h3>
+        <p>
+          At least one tap changed the route without reloading the document, so this is a
+          single-page app. That matters for what the real metrics will say.
+        </p>
+        <p>
+          In the field, <strong>INP and CLS do not reset on a route change</strong>. The
+          document never unloads, so interactions and layout shifts on
+          <code>{{ measuredAt().routedTo ?? 'a later route' }}</code> keep counting toward
+          the page a visitor first landed on. One slow route can therefore define the score
+          of an address a visitor never had trouble with.
+        </p>
+        <p>
+          This run measures a single route in isolation, which is what makes the blame
+          above attributable. It is not what a whole visit accumulates: to see that, measure
+          each route in turn.
+        </p>
+      </div>
+    }
   </section>
 }
 

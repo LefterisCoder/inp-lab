@@ -61,6 +61,7 @@ export interface ElementResult {
   shiftAfterInteraction: number;
   scripts: ScriptAttribution[];
   skipped: string | null;
+  routeChangedTo: string | null;
   chosen: boolean;
 }
 
@@ -74,6 +75,7 @@ export interface Report {
     title: string;
     interaction: string;
     scanned: boolean;
+    routeChangedTo: string | null;
   };
   throttling: {
     name: string;
