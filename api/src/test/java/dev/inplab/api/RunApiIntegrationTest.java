@@ -52,6 +52,9 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
     @Autowired
     RunService runService;
 
+    @Autowired
+    org.springframework.amqp.core.AmqpAdmin amqpAdmin;
+
     RestClient client;
 
     @BeforeEach
@@ -408,6 +411,53 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
         assertThat(getRun(waiting).path("status").asString()).isEqualTo("QUEUED");
     }
 
+    // ---------- stopping ----------
+
+    @Test
+    void stopsARunForItsOwnerAndTellsTheWorkers() throws Exception {
+        var control = new org.springframework.amqp.core.AnonymousQueue();
+        amqpAdmin.declareQueue(control);
+        amqpAdmin.declareBinding(new org.springframework.amqp.core.Binding(
+                control.getName(), org.springframework.amqp.core.Binding.DestinationType.QUEUE,
+                queueProperties.controlExchange(), "", null));
+
+        var created = postRun(Map.of("scenario", "slow-menu"));
+        var runId = UUID.fromString(created.path("id").asString());
+        assertThat(created.path("mine").asBoolean()).isTrue();
+
+        try (var stream = openEventStream(runId)) {
+            assertThat(stream.nextStatus()).isEqualTo("QUEUED");
+            assertThat(putStop(runId).getStatusCode().value()).isEqualTo(200);
+            assertThat(stream.nextStatus()).isEqualTo("STOPPED");
+        }
+        var told = rabbitTemplate.receive(control.getName(), 5_000);
+        assertThat(told).isNotNull();
+        assertThat(objectMapper.readTree(told.getBody()).path("runId").asString()).isEqualTo(runId.toString());
+
+        // Whatever the worker still sends about it comes too late.
+        publishWorkerResult(runId, "completed", reportJson(208.0), null);
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(10))
+                .until(() -> "STOPPED".equals(getRun(runId).path("status").asString()));
+        // Stopping again is no error: it may just have finished by itself.
+        assertThat(putStop(runId).getStatusCode().value()).isEqualTo(200);
+    }
+
+    @Test
+    void refusesToStopSomeoneElsesRun() {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        jdbc.sql("UPDATE runs SET client_key = 'someone-else' WHERE id = :id").param("id", runId).update();
+
+        var refused = putStop(runId);
+        assertThat(refused.getStatusCode().value()).isEqualTo(403);
+        assertThat(refused.getBody()).contains("Only whoever started");
+        assertThat(getRun(runId).path("status").asString()).isEqualTo("QUEUED");
+        assertThat(getRun(runId).path("mine").asBoolean()).isFalse();
+
+        var listed = readJson(client.get().uri("/api/runs").retrieve().body(String.class)).get(0);
+        assertThat(listed.path("mine").asBoolean()).isFalse();
+        assertThat(putStop(UUID.randomUUID()).getStatusCode().value()).isEqualTo(404);
+    }
+
     // ---------- listing and catalog ----------
 
     @Test
@@ -464,6 +514,12 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
                 .retrieve().onStatus(status -> true, (req, res) -> {})
                 .toEntity(String.class)
                 .getStatusCode();
+    }
+
+    private org.springframework.http.ResponseEntity<String> putStop(UUID id) {
+        return client.put().uri("/api/runs/" + id + "/stop")
+                .retrieve().onStatus(status -> true, (req, res) -> {})
+                .toEntity(String.class);
     }
 
     private JsonNode getRun(UUID id) {

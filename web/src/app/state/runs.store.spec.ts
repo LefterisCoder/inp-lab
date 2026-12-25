@@ -36,6 +36,7 @@ const row = (id: string) => ({
   medianLatencyMs: null,
   createdAt: '2026-12-22T20:00:00Z',
   finishedAt: null,
+  mine: true,
 });
 
 /** Stands in for the live stream: remembers what is open and lets the test send snapshots. */
@@ -149,5 +150,25 @@ describe('RunsStore', () => {
     stream.open.get('run-1')?.(run({ progress }));
     await settle();
     expect(store.mine()?.progress).toEqual(progress);
+  });
+
+  it('shows a stop everywhere at once, and lets go of the stream', async () => {
+    store.open('run-1');
+    await answer('/api/runs/run-1', run({ mine: true }));
+    store.openRecent();
+    await answer('/api/runs?limit=20', [row('run-1')]);
+
+    store.stop('run-1').subscribe();
+    await answer('/api/runs/run-1/stop', run({ status: 'STOPPED', mine: true }));
+    expect(store.run.value()?.status).toBe('STOPPED');
+    expect(store.recent.value()?.[0]?.status).toBe('STOPPED');
+    expect(stream.open.size).toBe(0);
+  });
+
+  it('remembers whose run it is through live updates, which do not say', async () => {
+    store.open('run-1');
+    await answer('/api/runs/run-1', run({ mine: true }));
+    stream.open.get('run-1')?.(run({ mine: null }));
+    expect(store.run.value()?.mine).toBe(true);
   });
 });

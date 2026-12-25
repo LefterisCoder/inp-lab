@@ -13,6 +13,7 @@ describe('StatusBadge', () => {
     ['RUNNING', 'Running'],
     ['COMPLETED', 'Completed'],
     ['FAILED', 'Failed'],
+    ['STOPPED', 'Stopped'],
   ])('renders %s as "%s"', (status, label) => {
     const fixture = TestBed.createComponent(StatusBadge);
     fixture.componentRef.setInput('status', status);

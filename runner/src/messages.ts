@@ -18,6 +18,8 @@ export const runJobSchema = z
     message: 'a job must name either a scenario or a url, not both',
   });
 
+export const stopRunSchema = z.object({ runId: z.uuid() });
+
 export type RunJob = z.infer<typeof runJobSchema>;
 
 /** Status changes the worker publishes, all on one queue so they stay ordered. */

@@ -11,7 +11,8 @@ import type { RunStatus } from '../api/api.types';
       font-weight: 600;
       white-space: nowrap;
     }
-    .queued { color: var(--ink-muted); }
+    .queued,
+    .stopped { color: var(--ink-muted); }
     .running { color: var(--warn); }
     .completed { color: var(--good); }
     .failed { color: var(--bad); }
@@ -32,6 +33,8 @@ export class StatusBadge {
         return 'Completed';
       case 'FAILED':
         return 'Failed';
+      case 'STOPPED':
+        return 'Stopped';
     }
   });
 }

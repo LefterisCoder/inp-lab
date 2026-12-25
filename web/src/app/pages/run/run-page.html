@@ -19,10 +19,18 @@
         · tapping <code>{{ current.selector }}</code>
       }
     </p>
-    <div class="error-box">
-      <strong>This test did not finish</strong>
-      <p>{{ current.error }}</p>
-      <a class="btn" routerLink="/">Try again</a>
-    </div>
+    @if (current.status === 'STOPPED') {
+      <div class="card">
+        <strong>This test was stopped before it finished</strong>
+        <p>There is no result to show.</p>
+        <a class="btn" routerLink="/">Test again</a>
+      </div>
+    } @else {
+      <div class="error-box">
+        <strong>This test did not finish</strong>
+        <p>{{ current.error }}</p>
+        <a class="btn" routerLink="/">Try again</a>
+      </div>
+    }
   }
 }

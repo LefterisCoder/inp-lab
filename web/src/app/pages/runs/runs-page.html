@@ -39,6 +39,9 @@
                   <span class="sr-only">, {{ VERDICT_WORDS[verdict] }}</span>
                 } @else {
                   <app-status-badge [status]="row.status" />
+                  @if (row.mine && !isTerminal(row.status)) {
+                    <app-stop-button [runId]="row.id" [name]="runName(row)" />
+                  }
                 }
               </td>
               <td class="detail">{{ throttlingLabel(row.throttling) }}</td>

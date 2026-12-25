@@ -54,7 +54,9 @@ export class TestBar {
   constructor() {
     effect(() => {
       const mine = this.store.mine();
-      if (mine && isTerminal(mine.status) && this.onItsPage()) this.store.forgetMine();
+      if (!mine || !isTerminal(mine.status)) return;
+      // Whoever stopped a test knows, and has nothing to come back to.
+      if (this.onItsPage() || mine.status === 'STOPPED') this.store.forgetMine();
     });
   }
 

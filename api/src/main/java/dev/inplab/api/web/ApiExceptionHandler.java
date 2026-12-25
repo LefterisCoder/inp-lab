@@ -2,6 +2,7 @@ package dev.inplab.api.web;
 
 import dev.inplab.api.limits.LimitExceededException;
 import dev.inplab.api.runs.BadTargetException;
+import dev.inplab.api.runs.NotYourRunException;
 import dev.inplab.api.runs.UnknownOptionException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(BadTargetException.class)
     public ResponseEntity<ApiError> onBadTarget(BadTargetException exception) {
         return ResponseEntity.badRequest().body(new ApiError(exception.getMessage(), List.of()));
+    }
+
+    @ExceptionHandler(NotYourRunException.class)
+    public ResponseEntity<ApiError> onNotYourRun(NotYourRunException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiError(exception.getMessage(), List.of()));
     }
 
     /**

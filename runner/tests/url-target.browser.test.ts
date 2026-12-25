@@ -248,6 +248,32 @@ describe('a single-page app', () => {
   }, 180_000);
 });
 
+describe('stopping a run', () => {
+  it('gives up at once, in the middle of whatever it was doing', async () => {
+    const abort = new AbortController();
+    let stoppedAt = 0;
+    const run = measureScenario({
+      target: urlTarget(await pretendPublic('/mixed-page/'), null),
+      throttling: findThrottling('none'),
+      origin: server.origin,
+      repeats: 5,
+      warmups: 1,
+      signal: abort.signal,
+      onProgress: ({ completed }) => {
+        if (completed === 1 && stoppedAt === 0) {
+          stoppedAt = performance.now();
+          abort.abort();
+        }
+      },
+    });
+
+    await expect(run).rejects.toThrow();
+    expect(stoppedAt).toBeGreaterThan(0);
+    // One tap alone takes longer than this.
+    expect(performance.now() - stoppedAt).toBeLessThan(3_000);
+  }, 60_000);
+});
+
 describe('telling whoever is waiting', () => {
   it('says what it is doing at every stage, and how the last tap went', async () => {
     const notes: string[] = [];

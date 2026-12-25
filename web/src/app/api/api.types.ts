@@ -1,5 +1,5 @@
 /** Mirrors the API's JSON. Kept hand-written so the shapes stay readable. */
-export type RunStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED';
+export type RunStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED';
 
 export interface ScenarioOption {
   name: string;
@@ -132,6 +132,8 @@ export interface Run {
   startedAt: string | null;
   finishedAt: string | null;
   progress: RunProgress | null;
+  /** Whether this visitor may stop it. Missing from live updates, which everyone shares. */
+  mine?: boolean | null;
 }
 
 export interface RunRow {
@@ -145,6 +147,7 @@ export interface RunRow {
   medianLatencyMs: number | null;
   createdAt: string;
   finishedAt: string | null;
+  mine: boolean;
 }
 
 export interface CreateRun {
@@ -156,5 +159,5 @@ export interface CreateRun {
 }
 
 export function isTerminal(status: RunStatus): boolean {
-  return status === 'COMPLETED' || status === 'FAILED';
+  return status !== 'QUEUED' && status !== 'RUNNING';
 }

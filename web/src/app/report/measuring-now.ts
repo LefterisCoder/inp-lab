@@ -13,6 +13,7 @@ import type { Run } from '../api/api.types';
 import { runName } from '../api/page-name';
 import { stepOf } from '../api/progress';
 import { Phone } from '../phone/phone';
+import { StopButton } from '../stop-button/stop-button';
 import { InpFacts } from './inp-facts.component';
 
 interface Piece {
@@ -33,7 +34,7 @@ const GAP = 12;
  */
 @Component({
   selector: 'app-measuring-now',
-  imports: [InpFacts, Phone],
+  imports: [InpFacts, Phone, StopButton],
   templateUrl: './measuring-now.html',
   styleUrl: './measuring-now.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

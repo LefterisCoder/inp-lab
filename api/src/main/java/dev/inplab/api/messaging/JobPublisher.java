@@ -17,4 +17,8 @@ public class JobPublisher {
     public void publish(RunJobMessage job) {
         rabbitTemplate.convertAndSend(properties.exchange(), properties.runsRoutingKey(), job);
     }
+
+    public void publish(StopRunMessage stop) {
+        rabbitTemplate.convertAndSend(properties.controlExchange(), "", stop);
+    }
 }

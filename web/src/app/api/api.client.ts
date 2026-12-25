@@ -28,6 +28,10 @@ export class ApiClient {
     return this.http.get<Run>(this.url(`/api/runs/${id}`));
   }
 
+  stopRun(id: string) {
+    return this.http.put<Run>(this.url(`/api/runs/${id}/stop`), null);
+  }
+
   /** Asks for nothing until someone wants the list. */
   recentRunsResource(wanted: Signal<boolean>, limit = 20) {
     return httpResource<RunRow[]>(() =>

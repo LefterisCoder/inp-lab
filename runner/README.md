@@ -224,6 +224,12 @@ A single probe is noisy, so it only decides *which* element to look at. Where tw
 equally slow, the one that also moves the page wins, since that is the more interesting of
 the two.
 
+## Stopping a run
+
+`PUT /api/runs/{id}/stop` marks a run stopped and tells every worker through the `inp-lab.control`
+fanout exchange. The one measuring it closes the browser and takes the next job; a run still in
+the queue is skipped when its turn comes.
+
 ## Known limits
 
 - One interaction per element, always a tap. No typing, scrolling or multi-step journeys.

@@ -55,6 +55,11 @@ td.result {
   font-variant-numeric: tabular-nums;
 }
 
+app-stop-button {
+  display: inline-block;
+  margin-left: 16px;
+}
+
 .tap-ring {
   margin-right: 8px;
 }
@@ -74,6 +79,11 @@ td.result {
 
   .page {
     width: 100%;
+  }
+
+  app-stop-button {
+    display: block;
+    margin: 8px 0 0;
   }
 
   .result {

@@ -1,12 +1,12 @@
 import {
   connect,
   type Channel,
+  type ChannelModel,
   type ConsumeMessage,
-  type RecoveringChannelModel,
 } from 'amqplib';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describeError, runJobSchema, type RunEvent, type RunJob } from './messages.ts';
+import { describeError, runJobSchema, stopRunSchema, type RunEvent, type RunJob } from './messages.ts';
 import { measureScenario } from './measure.ts';
 import { buildReport } from './report.ts';
 import { findScenario } from './scenarios.ts';
@@ -26,8 +26,15 @@ const config = {
   finishedRoutingKey: process.env['INPLAB_FINISHED_ROUTING_KEY'] ?? 'run.finished',
   deadLetterExchange: process.env['INPLAB_DLX'] ?? 'inp-lab.dlx',
   deadLetterQueue: process.env['INPLAB_DLQ'] ?? 'inp-lab.runs.dlq',
+  controlExchange: process.env['INPLAB_CONTROL_EXCHANGE'] ?? 'inp-lab.control',
   warmups: Number(process.env['INPLAB_WARMUPS'] ?? '1'),
 };
+
+/** The run being measured, and those to skip when their turn comes. */
+let current: { readonly runId: string; readonly abort: AbortController } | null = null;
+// shortcut: kept in memory, so a worker that restarts measures a stopped run for nothing. The
+// API ignores the result; ask it before starting if that ever costs too much.
+const stopped = new Set<string>();
 
 function log(message: string, extra: Record<string, unknown> = {}): void {
   process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), message, ...extra })}\n`);
@@ -37,25 +44,41 @@ export async function startWorker(): Promise<void> {
   const server = await startFixtureServer();
   log('fixture server listening', { origin: server.origin });
 
-  // Recovery handles a broker that is slower to start than this worker.
+  let inFlight: Promise<void> = Promise.resolve();
+  let channel!: Channel;
+  let consumerTag = '';
+
+  /** Runs on every connection, the first included: a new one starts with no channel at all. */
+  const setup = async (connection: ChannelModel): Promise<void> => {
+    channel = await assertTopology(connection);
+    // One measurement at a time per worker: anything more would share the throttled CPU
+    // budget between pages and make every number meaningless.
+    await channel.prefetch(1);
+    await listenForStops(channel);
+
+    const jobs = channel;
+    const consumer = await jobs.consume(config.runsQueue, (message) => {
+      if (message === null) return;
+      inFlight = inFlight
+        .then(() => handleMessage(jobs, server, message))
+        // Only a lost connection gets here, and then the broker hands the job out again.
+        .catch((error: unknown) => log('lost a job midway', { error: describeError(error) }));
+    });
+    consumerTag = consumer.consumerTag;
+    log('waiting for jobs', { queue: config.runsQueue, consumerTag });
+  };
+
+  // Recovery handles a broker that is slower to start than this worker, or restarts under it.
   const connection = await connect(config.url, {
-    recovery: { initialDelay: 500, maxDelay: 10_000, factor: 2 },
+    recovery: { initialDelay: 500, maxDelay: 10_000, factor: 2, setup },
   });
   connection.on('error', (error: unknown) => log('connection error', { error: describeError(error) }));
-  log('connected to the broker');
-
-  const channel = await assertTopology(connection);
-  // One measurement at a time per worker: anything more would share the throttled CPU
-  // budget between pages and make every number meaningless.
-  await channel.prefetch(1);
-
-  let inFlight: Promise<void> = Promise.resolve();
-
-  const { consumerTag } = await channel.consume(config.runsQueue, (message) => {
-    if (message === null) return;
-    inFlight = inFlight.then(() => handleMessage(channel, server, message));
+  // The job goes back to the queue with the connection, so finishing it here would be wasted.
+  connection.on('disconnect', () => {
+    log('lost the broker');
+    current?.abort.abort();
   });
-  log('waiting for jobs', { queue: config.runsQueue, consumerTag });
+  log('connected to the broker');
 
   await new Promise<void>((resolveShutdown) => {
     const shutdown = (signal: string) => {
@@ -84,13 +107,14 @@ export async function startWorker(): Promise<void> {
  * ever disagree, RabbitMQ rejects the second one loudly with PRECONDITION_FAILED rather
  * than failing quietly. The compose smoke test exercises both orders.
  */
-async function assertTopology(connection: RecoveringChannelModel): Promise<Channel> {
+async function assertTopology(connection: ChannelModel): Promise<Channel> {
   const channel = await connection.createChannel();
   // amqplib surfaces channel faults as an 'error' event; without a listener Node exits.
   channel.on('error', (error: unknown) => log('channel error', { error: describeError(error) }));
 
   await channel.assertExchange(config.exchange, 'topic', { durable: true, autoDelete: false });
   await channel.assertExchange(config.deadLetterExchange, 'fanout', { durable: true, autoDelete: false });
+  await channel.assertExchange(config.controlExchange, 'fanout', { durable: true, autoDelete: false });
 
   await channel.assertQueue(config.runsQueue, {
     durable: true,
@@ -108,6 +132,35 @@ async function assertTopology(connection: RecoveringChannelModel): Promise<Chann
   return channel;
 }
 
+/** Every worker hears about every stop, since only one of them has the run, or none yet. */
+async function listenForStops(channel: Channel): Promise<void> {
+  const { queue } = await channel.assertQueue('', { exclusive: true, autoDelete: true });
+  await channel.bindQueue(queue, config.controlExchange, '');
+  await channel.consume(
+    queue,
+    (message) => {
+      if (message === null) return;
+      const parsed = stopRunSchema.safeParse(jsonOf(message));
+      if (!parsed.success) {
+        log('ignored a malformed stop');
+      } else if (current?.runId === parsed.data.runId) {
+        current.abort.abort();
+      } else {
+        stopped.add(parsed.data.runId);
+      }
+    },
+    { noAck: true },
+  );
+}
+
+function jsonOf(message: ConsumeMessage): unknown {
+  try {
+    return JSON.parse(message.content.toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
 async function handleMessage(
   channel: Channel,
   server: FixtureServer,
@@ -122,18 +175,33 @@ async function handleMessage(
   }
 
   const job = parsed.job;
+  if (stopped.delete(job.runId)) {
+    log('skipped a stopped run', { runId: job.runId });
+    channel.ack(message);
+    return;
+  }
+
+  const abort = new AbortController();
+  current = { runId: job.runId, abort };
   // Told before the browser launches, so the UI can show "running" during the slow part.
   publish(channel, config.startedRoutingKey, { runId: job.runId, status: 'started' });
 
   try {
-    publish(channel, config.finishedRoutingKey, await runJob(job, server, channel));
+    publish(channel, config.finishedRoutingKey, await runJob(job, server, channel, abort.signal));
   } catch (error) {
-    log('run failed', { runId: job.runId, error: describeError(error) });
-    publish(channel, config.finishedRoutingKey, {
-      runId: job.runId,
-      status: 'failed',
-      error: describeError(error),
-    });
+    if (abort.signal.aborted) {
+      // The API marked it stopped before telling us, so there is nothing to report.
+      log('run stopped', { runId: job.runId });
+    } else {
+      log('run failed', { runId: job.runId, error: describeError(error) });
+      publish(channel, config.finishedRoutingKey, {
+        runId: job.runId,
+        status: 'failed',
+        error: describeError(error),
+      });
+    }
+  } finally {
+    current = null;
   }
   channel.ack(message);
 }
@@ -150,7 +218,12 @@ function parseJob(message: ConsumeMessage): { ok: true; job: RunJob } | { ok: fa
   }
 }
 
-async function runJob(job: RunJob, server: FixtureServer, channel: Channel): Promise<RunEvent> {
+async function runJob(
+  job: RunJob,
+  server: FixtureServer,
+  channel: Channel,
+  signal: AbortSignal,
+): Promise<RunEvent> {
   const throttling = findThrottling(job.throttling);
   const target = await resolveTarget(job);
 
@@ -167,6 +240,7 @@ async function runJob(job: RunJob, server: FixtureServer, channel: Channel): Pro
     origin: server.origin,
     repeats: job.repeats,
     warmups: config.warmups,
+    signal,
     onProgress: ({ phase, completed, total, warmups, note, routes }) => {
       publish(channel, config.progressRoutingKey, {
         runId: job.runId,

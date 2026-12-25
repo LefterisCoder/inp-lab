@@ -57,6 +57,8 @@ export interface MeasureOptions {
    * indeterminate spinner. `completed` counts passes already finished, warm-ups included.
    */
   readonly onProgress?: (progress: MeasureProgress) => void;
+  /** Aborting closes the browser, whatever the run is in the middle of. */
+  readonly signal?: AbortSignal;
   /** How tightly to lock down name resolution. Defaults to pinning the target only. */
   readonly resolverMode?: ResolverMode;
 }
@@ -133,7 +135,11 @@ export const LAUNCH_OPTIONS = {
 
 export async function measureScenario(options: MeasureOptions): Promise<MeasureOutcome> {
   const browser = await chromium.launch({ ...LAUNCH_OPTIONS, args: launchArgs(options) });
+  const stop = () => void browser.close();
+  options.signal?.addEventListener('abort', stop, { once: true });
   try {
+    // It may have been aborted while the browser was still starting.
+    options.signal?.throwIfAborted();
     const speed = await hostSpeed(browser);
     const cpuRate = calibratedRate(options.throttling.cpuRate, speed);
     const calibrated = { ...options, cpuRate };
@@ -146,6 +152,7 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
     const subject = { selector, name: 'the element', entry: null };
     return { ...(await measurePasses(browser, calibrated, subject, 'Loading the page.')), ...shared };
   } finally {
+    options.signal?.removeEventListener('abort', stop);
     await browser.close();
   }
 }

@@ -38,6 +38,7 @@ inplab:
     run-events: inp-lab.run-events
     dead-letter-exchange: inp-lab.dlx
     dead-letter: inp-lab.runs.dlq
+    control-exchange: inp-lab.control
     runs-routing-key: run.requested
     started-routing-key: run.started
     progress-routing-key: run.progress

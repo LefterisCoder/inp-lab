@@ -31,6 +31,11 @@ public class RabbitConfig {
         return new FanoutExchange(properties.deadLetterExchange(), true, false);
     }
 
+    @Bean
+    FanoutExchange controlExchange(QueueProperties properties) {
+        return new FanoutExchange(properties.controlExchange(), true, false);
+    }
+
     /** A job that keeps failing is dead-lettered rather than redelivered forever. */
     @Bean
     Queue runsQueue(QueueProperties properties) {

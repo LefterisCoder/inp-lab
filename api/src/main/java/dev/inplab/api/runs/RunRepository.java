@@ -3,8 +3,10 @@ package dev.inplab.api.runs;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -85,6 +87,30 @@ public class RunRepository {
                 .param("id", id)
                 .param("reason", reason)
                 .update() == 1;
+    }
+
+    /** Only the caller who asked for a run may stop it, and only while there is something to stop. */
+    public boolean markStopped(UUID id, String clientKey) {
+        return jdbc.sql("""
+                UPDATE runs
+                SET status = 'STOPPED', finished_at = now()
+                WHERE id = :id AND client_key = :clientKey AND status IN ('QUEUED', 'RUNNING')
+                """)
+                .param("id", id)
+                .param("clientKey", clientKey)
+                .update() == 1;
+    }
+
+    /** Which of these runs this caller asked for. */
+    public Set<UUID> ownedBy(String clientKey, Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return jdbc.sql("SELECT id FROM runs WHERE client_key = :clientKey AND id IN (:ids)")
+                .param("clientKey", clientKey)
+                .param("ids", ids)
+                .query(UUID.class)
+                .set();
     }
 
     /** Fails runs that were accepted but never reported back, so nothing hangs forever. */

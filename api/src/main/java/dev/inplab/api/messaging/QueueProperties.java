@@ -10,6 +10,8 @@ public record QueueProperties(
         String runEvents,
         String deadLetterExchange,
         String deadLetter,
+        /** Fanned out, because any worker may be the one with the run. */
+        String controlExchange,
         String runsRoutingKey,
         String startedRoutingKey,
         String progressRoutingKey,

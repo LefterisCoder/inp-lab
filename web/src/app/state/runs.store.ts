@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { type Observable, tap } from 'rxjs';
 import { ApiClient } from '../api/api.client';
 import { isTerminal, type Run, type RunRow } from '../api/api.types';
 import { RunStream } from '../api/run-stream';
@@ -127,8 +128,17 @@ export class RunsStore {
     else this.listWanted.set(true);
   }
 
+  /** Stops a run of one's own; the worker then takes the next one waiting. */
+  stop(id: string): Observable<Run> {
+    return this.api.stopRun(id).pipe(tap((run) => this.apply(run)));
+  }
+
   private apply(run: Run): void {
-    if (run.id === this.openId()) this.run.set(run);
+    if (run.id === this.openId()) {
+      // Live updates do not say whose run it is, so that is carried over.
+      const mine = run.mine ?? (this.run.hasValue() ? this.run.value().mine : undefined);
+      this.run.set({ ...run, mine });
+    }
     if (run.id === this.mineId()) this.mine.set(run);
     if (this.recent.hasValue()) {
       this.recent.update((rows) => rows?.map((row) => (row.id === run.id ? updated(row, run) : row)));

@@ -88,6 +88,13 @@ Two root services built on signals, with no state library:
 What only one component cares about, such as which finding is showing, stays a signal in that
 component.
 
+## Stopping a test
+
+Whoever started a test can stop it, from its page or from the list. `mine` on a run says whether
+the visitor is that person. The API goes by the same hashed address as the daily limit, so people
+behind one shared address can stop each other's tests. Live updates go to everyone watching and
+leave `mine` out; `RunsStore` carries it over.
+
 ## Things worth knowing
 
 - **Angular's SSR engine validates the `Host` header** as protection against server-side

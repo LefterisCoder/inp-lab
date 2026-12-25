@@ -249,3 +249,31 @@ test('leads back to the running test from any page, and says when it is done', a
   await page.getByRole('link', { name: 'About INP', exact: true }).click();
   await expect(bar).toBeHidden();
 });
+
+test('stops a running test and moves on to the next one', async ({ page, request }) => {
+  const queue = async (repeats: number) => {
+    const created = await request.post('/api/runs', { data: { scenario: 'fast-menu', repeats } });
+    return ((await created.json()) as { id: string }).id;
+  };
+  // Left alone, the first would keep the only worker busy for a minute.
+  const long = await queue(25);
+  const next = await queue(1);
+
+  await page.goto('/runs');
+  const row = page.getByRole('row').filter({ has: page.locator(`a[href="/runs/${long}"]`) });
+  await row.getByRole('button', { name: 'Stop testing Sample: fast menu' }).click();
+  await expect(row).toContainText('Stopped');
+  await expect(row.getByRole('button')).toHaveCount(0);
+  // The list notices the next one by itself.
+  const nextRow = page.getByRole('row').filter({ has: page.locator(`a[href="/runs/${next}"]`) });
+  await expect(nextRow).toContainText(/\d+ ms/, { timeout: 30_000 });
+
+  await expect
+    .poll(async () => ((await (await request.get(`/api/runs/${next}`)).json()) as { status: string }).status, {
+      timeout: 30_000,
+    })
+    .toBe('COMPLETED');
+
+  await row.getByRole('link').click();
+  await expect(page.getByText('This test was stopped before it finished')).toBeVisible();
+});

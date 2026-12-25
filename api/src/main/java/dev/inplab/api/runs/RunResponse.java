@@ -20,7 +20,9 @@ public record RunResponse(
         Instant createdAt,
         @Nullable Instant startedAt,
         @Nullable Instant finishedAt,
-        @Nullable RunProgress progress) {
+        @Nullable RunProgress progress,
+        /** Whether the caller may stop it. Null on the live stream, which everyone watching shares. */
+        @Nullable Boolean mine) {
 
     public record RunProgress(
             String phase,
@@ -33,6 +35,12 @@ public record RunResponse(
     public RunResponse withProgress(@Nullable RunProgress newProgress) {
         return new RunResponse(
                 id, scenario, url, selector, throttling, repeats, status, report, error,
-                createdAt, startedAt, finishedAt, newProgress);
+                createdAt, startedAt, finishedAt, newProgress, mine);
+    }
+
+    public RunResponse withMine(boolean isMine) {
+        return new RunResponse(
+                id, scenario, url, selector, throttling, repeats, status, report, error,
+                createdAt, startedAt, finishedAt, progress, isMine);
     }
 }

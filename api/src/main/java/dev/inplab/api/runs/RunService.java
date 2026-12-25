@@ -4,6 +4,7 @@ import dev.inplab.api.catalog.Catalog;
 import dev.inplab.api.limits.RunLimits;
 import dev.inplab.api.messaging.JobPublisher;
 import dev.inplab.api.messaging.RunJobMessage;
+import dev.inplab.api.messaging.StopRunMessage;
 import dev.inplab.api.messaging.RunEventMessage;
 import static java.util.Objects.requireNonNull;
 
@@ -123,8 +124,32 @@ public class RunService {
         return repository.find(id).map(this::toResponse);
     }
 
-    public List<RunSummary> recent(int limit) {
-        return repository.findRecent(limit).stream().map(this::toSummary).toList();
+    /** The same, with whether this caller is the one who asked for it. */
+    public Optional<RunResponse> find(UUID id, String clientKey) {
+        return find(id).map(run -> run.withMine(repository.ownedBy(clientKey, List.of(id)).contains(id)));
+    }
+
+    public List<RunSummary> recent(int limit, String clientKey) {
+        var runs = repository.findRecent(limit);
+        var mine = repository.ownedBy(clientKey, runs.stream().map(Run::id).toList());
+        return runs.stream().map(run -> toSummary(run, mine.contains(run.id()))).toList();
+    }
+
+    /**
+     * Stops a run for the caller who asked for it, and frees the worker for the next one.
+     * Stopping one that is already over changes nothing, since it may have just finished.
+     */
+    public Optional<RunResponse> stop(UUID id, String clientKey) {
+        if (repository.markStopped(id, clientKey)) {
+            find(id).ifPresent(snapshot -> streams.publish(id, snapshot));
+            publisher.publish(new StopRunMessage(id));
+            log.info("Stopped run {}", id);
+        }
+        var run = find(id, clientKey);
+        if (run.isPresent() && !Boolean.TRUE.equals(run.get().mine())) {
+            throw new NotYourRunException();
+        }
+        return run;
     }
 
     /**
@@ -205,13 +230,13 @@ public class RunService {
         return new RunResponse(
                 run.id(), run.scenario(), run.url(), run.selector(), run.throttling(), run.repeats(),
                 run.status(), parseReport(run), run.errorMessage(),
-                run.createdAt(), run.startedAt(), run.finishedAt(), null);
+                run.createdAt(), run.startedAt(), run.finishedAt(), null, null);
     }
 
-    private RunSummary toSummary(Run run) {
+    private RunSummary toSummary(Run run, boolean mine) {
         return new RunSummary(
                 run.id(), run.scenario(), run.url(), run.label(), run.throttling(), run.repeats(),
-                run.status(), medianLatency(run), run.createdAt(), run.finishedAt());
+                run.status(), medianLatency(run), run.createdAt(), run.finishedAt(), mine);
     }
 
     private @org.jspecify.annotations.Nullable JsonNode parseReport(Run run) {

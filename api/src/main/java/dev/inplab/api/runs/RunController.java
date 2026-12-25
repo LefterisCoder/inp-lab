@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -43,7 +44,7 @@ public class RunController {
             @Valid @RequestBody CreateRunRequest request, HttpServletRequest http) {
         var caller = clientKey.of(http);
         var run = runService.create(request, caller);
-        var body = runService.find(run.id()).orElseThrow();
+        var body = runService.find(run.id(), caller).orElseThrow();
 
         return ResponseEntity.created(URI.create("/api/runs/" + run.id()))
                 .header("X-RateLimit-Limit", String.valueOf(limits.runsPerDay()))
@@ -52,8 +53,20 @@ public class RunController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<RunResponse> get(@PathVariable UUID id) {
-        return runService.find(id)
+    public ResponseEntity<RunResponse> get(@PathVariable UUID id, HttpServletRequest http) {
+        return runService.find(id, clientKey.of(http))
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * PUT rather than POST: stopping twice is the same as once, and another site cannot make a
+     * visitor's browser send it without a preflight, which matters when an address is the
+     * only identity there is.
+     */
+    @PutMapping("/{id}/stop")
+    public ResponseEntity<RunResponse> stop(@PathVariable UUID id, HttpServletRequest http) {
+        return runService.stop(id, clientKey.of(http))
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -70,7 +83,7 @@ public class RunController {
 
     @GetMapping
     public List<RunSummary> recent(
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit) {
-        return runService.recent(limit);
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit, HttpServletRequest http) {
+        return runService.recent(limit, clientKey.of(http));
     }
 }
