@@ -82,6 +82,8 @@ Two root services built on signals, with no state library:
   refresh; they go when the tab does.
 - **`RunsStore`** holds the run last opened, its live stream and the recent list. A running
   test keeps its place while you look elsewhere, and its row in the list updates with it.
+  It also remembers the test this tab started, which is what the bar at the bottom of every other
+  page leads back to until the results have been seen.
 
 What only one component cares about, such as which finding is showing, stays a signal in that
 component.

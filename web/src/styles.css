@@ -45,6 +45,11 @@
   box-sizing: border-box;
 }
 
+/* Whatever gets focus stops above the bar, not under it. */
+html:has(app-test-bar .bar) {
+  scroll-padding-bottom: 120px;
+}
+
 body {
   margin: 0;
   font: 16px/1.5 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;

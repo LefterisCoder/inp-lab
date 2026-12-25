@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import type { Run } from '../api/api.types';
 import { runName } from '../api/page-name';
+import { stepOf } from '../api/progress';
 import { Phone } from '../phone/phone';
 import { InpFacts } from './inp-facts.component';
 
@@ -85,18 +86,7 @@ export class MeasuringNow implements OnDestroy {
     }));
   });
 
-  protected readonly headline = computed(() => {
-    if (this.queued()) return 'Waiting for a turn';
-
-    const progress = this.run().progress;
-    if (!progress?.total) return 'Opening the page';
-
-    const { phase, completed, total, warmups } = progress;
-    if (phase === 'scanning') return `Checking ${Math.min(completed + 1, total)} of ${total}`;
-    if (completed < warmups) return 'Practice tap';
-    if (completed < total) return `Tap ${completed - warmups + 1} of ${total - warmups}`;
-    return 'Adding it up';
-  });
+  protected readonly headline = computed(() => stepOf(this.run()));
 
   /** The step in one sentence. */
   protected readonly plan = computed(() => {

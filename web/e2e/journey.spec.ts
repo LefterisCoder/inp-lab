@@ -212,7 +212,7 @@ test('keeps the answers and the running test while looking elsewhere', async ({ 
 
 test('explains INP, without JavaScript too, and links to its parts', async ({ page, browser }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'About INP' }).click();
+  await page.getByRole('link', { name: 'About INP', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'INP, explained' })).toBeVisible();
   await page.getByRole('navigation', { name: 'On this page' }).getByText('Single-page apps').click();
   await expect(page).toHaveURL(/\/inp#spa$/);
@@ -223,4 +223,29 @@ test('explains INP, without JavaScript too, and links to its parts', async ({ pa
   await plain.goto('/inp');
   await expect(plain.getByRole('heading', { name: 'What a good score is' })).toBeVisible();
   await context.close();
+});
+
+test('leads back to the running test from any page, and says when it is done', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample page' }).click();
+  await startWithTwoTaps(page);
+  await expect(page.getByRole('heading', { name: /Practice tap|Tap 1 of 2/ })).toBeVisible();
+  const run = page.url();
+  const bar = page.getByRole('complementary', { name: 'Your test' });
+  await expect(bar).toBeHidden();
+
+  await page.getByRole('link', { name: 'About INP', exact: true }).click();
+  await expect(bar).toContainText('Testing Sample: slow menu');
+  // Still in view far down a long page, and still there after a refresh.
+  await page.getByRole('heading', { name: 'Common mistakes' }).scrollIntoViewIfNeeded();
+  await expect(bar).toBeInViewport();
+  await page.reload();
+  await expect(bar).toContainText(/Your test is done|Testing/);
+
+  await expect(bar).toContainText('Your test is done', { timeout: 60_000 });
+  await bar.getByRole('link', { name: 'See the results' }).click();
+  await expect(page).toHaveURL(run);
+  await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible();
+  await page.getByRole('link', { name: 'About INP', exact: true }).click();
+  await expect(bar).toBeHidden();
 });

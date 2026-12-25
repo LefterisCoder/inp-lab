@@ -1,10 +1,21 @@
-import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import {
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  Injectable,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ApiClient } from '../api/api.client';
 import { isTerminal, type Run, type RunRow } from '../api/api.types';
 import { RunStream } from '../api/run-stream';
 
+const STORAGE_KEY = 'inp-lab.my-test';
+
 /**
- * The run last opened and the recent list, kept in step with each other.
+ * The run last opened, the visitor's own test and the recent list, kept in step.
  *
  * The live stream belongs here rather than to a page: a run that is still measuring keeps
  * its place when its page is left, and its row in the list moves along with it.
@@ -16,6 +27,19 @@ export class RunsStore {
 
   private readonly openId = signal<string | undefined>(undefined);
   private readonly listWanted = signal(false);
+
+  /** Remembered through a refresh, like the answers it came from. */
+  private readonly mineId = signal<string | undefined>(undefined);
+
+  /**
+   * The test this tab started, until its results have been seen. Apart from `run`, because
+   * looking at someone else's run must not lose the way back to one's own.
+   */
+  readonly mine = linkedSignal<string | undefined, Run | undefined>({
+    source: this.mineId,
+    computation: () => undefined,
+  });
+  private readonly mineIsDone = computed(() => isTerminal(this.mine()?.status ?? 'QUEUED'));
 
   readonly run = this.api.runResource(this.openId);
   readonly recent = this.api.recentRunsResource(this.listWanted);
@@ -40,6 +64,53 @@ export class RunsStore {
       );
       onCleanup(close);
     });
+
+    // The stream above already covers one's own test while it is the one open.
+    effect((onCleanup) => {
+      const id = this.mineId();
+      if (!id || this.mineIsDone() || id === this.openId()) return;
+
+      const close = this.stream.connect(
+        id,
+        (snapshot) => this.apply(snapshot),
+        () => this.api.getRun(id).subscribe({ next: (run) => this.apply(run), error: () => {} }),
+      );
+      onCleanup(close);
+    });
+
+    // Opened after it had finished, it arrives here without any stream.
+    effect(() => {
+      const run = this.run.hasValue() ? this.run.value() : undefined;
+      if (run && run.id === this.mineId()) untracked(() => this.mine.set(run));
+    });
+
+    afterNextRender(() => {
+      try {
+        this.mineId.set(sessionStorage.getItem(STORAGE_KEY) ?? undefined);
+      } catch {
+        // Storage can be blocked; only a refresh loses the way back then.
+      }
+    });
+  }
+
+  /** Remembers a test just started as the visitor's own. */
+  follow(run: Run): void {
+    this.mineId.set(run.id);
+    this.mine.set(run);
+    try {
+      sessionStorage.setItem(STORAGE_KEY, run.id);
+    } catch {
+      // As above.
+    }
+  }
+
+  forgetMine(): void {
+    this.mineId.set(undefined);
+    try {
+      sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // As above.
+    }
   }
 
   open(id: string | undefined): void {
@@ -57,7 +128,8 @@ export class RunsStore {
   }
 
   private apply(run: Run): void {
-    this.run.set(run);
+    if (run.id === this.openId()) this.run.set(run);
+    if (run.id === this.mineId()) this.mine.set(run);
     if (this.recent.hasValue()) {
       this.recent.update((rows) => rows?.map((row) => (row.id === run.id ? updated(row, run) : row)));
     }

@@ -1,0 +1,115 @@
+/* Last on the page but always in view: it rests above the bottom edge while the page scrolls. */
+:host {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  width: min(100% - 32px, 640px);
+  margin-inline: auto;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 12px 12px 12px 16px;
+  border-radius: var(--radius-l);
+  background: var(--ink);
+  color: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  animation: arrive 300ms var(--ease);
+}
+
+.bar > svg {
+  flex-shrink: 0;
+  width: 40px;
+  fill: none;
+  stroke: #ffffff40;
+  stroke-width: 5;
+}
+
+.filled {
+  stroke: var(--coral);
+  transition: stroke-dasharray 300ms var(--ease);
+}
+
+p {
+  flex-grow: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+strong,
+.bar span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn {
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 0 24px;
+  font-size: var(--text-m);
+}
+
+.btn:focus-visible,
+button:focus-visible {
+  outline-color: var(--surface);
+}
+
+button {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+
+button:hover {
+  background: #ffffff1f;
+}
+
+button svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (max-width: 560px) {
+  .bar {
+    flex-wrap: wrap;
+    gap: 12px;
+    border-radius: 24px;
+  }
+
+  /* Text beside the ring, the way back below it across the full width. */
+  p {
+    flex-basis: 0;
+  }
+
+  .btn {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+  }
+}

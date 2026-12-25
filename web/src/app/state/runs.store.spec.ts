@@ -59,6 +59,7 @@ const answer = async (path: string, body: unknown) => {
 };
 
 beforeEach(() => {
+  sessionStorage.clear();
   stream = new FakeStream();
   TestBed.configureTestingModule({
     providers: [
@@ -123,5 +124,30 @@ describe('RunsStore', () => {
     expect(store.recent.value()).toHaveLength(1);
     await answer('/api/runs?limit=20', [row('run-2'), row('run-1')]);
     expect(store.recent.value()).toHaveLength(2);
+  });
+
+  it('keeps watching a test of one\'s own while another run is open', async () => {
+    store.follow(run({ id: 'mine' }));
+    store.open('run-2');
+    await answer('/api/runs/run-2', run({ id: 'run-2' }));
+    expect([...stream.open.keys()].sort()).toEqual(['mine', 'run-2']);
+
+    stream.open.get('mine')?.(run({ id: 'mine', status: 'COMPLETED', report: reportWith() }));
+    await settle();
+    expect(store.mine()?.status).toBe('COMPLETED');
+    expect(store.run.value()?.id).toBe('run-2');
+    expect([...stream.open.keys()]).toEqual(['run-2']);
+  });
+
+  it('opens one stream, not two, for a test of one\'s own that is on screen', async () => {
+    store.follow(run());
+    store.open('run-1');
+    await answer('/api/runs/run-1', run());
+    expect([...stream.open.keys()]).toEqual(['run-1']);
+
+    const progress = { phase: 'measuring', completed: 2, total: 6, warmups: 1 } as const;
+    stream.open.get('run-1')?.(run({ progress }));
+    await settle();
+    expect(store.mine()?.progress).toEqual(progress);
   });
 });

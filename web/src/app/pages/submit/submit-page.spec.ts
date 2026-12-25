@@ -2,12 +2,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RunsStore } from '../../state/runs.store';
 import { SubmitPage } from './submit-page';
 
 let fixture: ComponentFixture<SubmitPage>;
 let http: HttpTestingController;
 let host: HTMLElement;
+const follow = vi.fn();
 
 beforeEach(async () => {
   sessionStorage.clear();
@@ -16,7 +18,7 @@ beforeEach(async () => {
 
 async function openPage(): Promise<void> {
   TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'runs/:id', children: [] }])],
+    providers: [{ provide: RunsStore, useValue: { follow } }, provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'runs/:id', children: [] }])],
   });
   http = TestBed.inject(HttpTestingController);
   fixture = TestBed.createComponent(SubmitPage);
@@ -137,6 +139,7 @@ describe('SubmitPage', () => {
     await press('Start the test');
     http.expectOne({ method: 'POST' }).flush({ id: 'run-1' });
     await fixture.whenStable();
+    expect(follow).toHaveBeenCalledWith({ id: 'run-1' });
     await visitAgain();
     expect(heading()).toBe('Which page should we test?');
     expect((host.querySelector('#url') as HTMLInputElement).value).toBe('https://example.com/shop');

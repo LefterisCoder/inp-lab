@@ -12,6 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { type Connection, CONNECTIONS, type Phone as PhoneChoice, PHONES } from '../../api/throttling-labels';
 import { Phone } from '../../phone/phone';
+import { RunsStore } from '../../state/runs.store';
 import { TestFormStore } from '../../state/test-form.store';
 
 const ICONS = {
@@ -32,6 +33,7 @@ export class SubmitPage {
   private readonly injector = inject(Injector);
   private readonly question = viewChild<ElementRef<HTMLElement>>('question');
 
+  private readonly runs = inject(RunsStore);
   protected readonly form = inject(TestFormStore);
 
   protected readonly icons = ICONS;
@@ -67,7 +69,10 @@ export class SubmitPage {
       // A refusal is already on the form by the time it arrives here.
       this.form.start().subscribe({
         next: (run) =>
-          void this.router.navigate(['/runs', run.id]).finally(() => this.form.startOver()),
+          void this.router.navigate(['/runs', run.id]).finally(() => {
+            this.runs.follow(run);
+            this.form.startOver();
+          }),
         error: () => undefined,
       });
     }
