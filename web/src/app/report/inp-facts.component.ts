@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { INP_FACTS } from './inp-facts';
 
 /** Short facts about INP to leaf through while a run is measuring. Nothing moves by itself. */
 @Component({
   selector: 'app-inp-facts',
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="facts-heading">
@@ -23,6 +25,7 @@ import { INP_FACTS } from './inp-facts';
         <h3>{{ fact().heading }}</h3>
         <p>{{ fact().body }}</p>
       </div>
+      <a routerLink="/inp">Read more about INP</a>
     </section>
   `,
   styles: `

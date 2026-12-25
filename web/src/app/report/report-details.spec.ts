@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Report } from '../api/api.types';
 import { ReportDetails } from './report-details';
@@ -12,7 +13,7 @@ function render(report: Report): ComponentFixture<ReportDetails> {
 }
 
 beforeEach(() => {
-  TestBed.configureTestingModule({ imports: [ReportDetails] });
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
 });
 
 describe('ReportDetails', () => {

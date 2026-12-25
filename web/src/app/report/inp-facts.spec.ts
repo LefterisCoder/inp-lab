@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { INP_FACTS } from './inp-facts';
 import { InpFacts } from './inp-facts.component';
 
 beforeEach(() => {
-  TestBed.configureTestingModule({ imports: [InpFacts] });
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
 });
 
 describe('INP facts content', () => {

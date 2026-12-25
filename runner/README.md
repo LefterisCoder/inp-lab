@@ -208,7 +208,8 @@ on the page. Guessing from the href would have discarded every one of them.
 
 ### What a single-page app means for the metrics
 
-In the field, INP and CLS do **not** reset when a route changes: the document never
+In Google's official scores, INP and CLS do **not** reset when a route changes (experimental
+ones that do were added in October 2026): the document never
 unloads, so interactions and shifts on a later route keep counting toward the address the
 visitor first landed on. One slow route can define the score of a page that was never
 itself slow.

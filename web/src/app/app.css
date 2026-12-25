@@ -41,6 +41,7 @@
 
 .masthead nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -64,6 +65,7 @@
 }
 
 main {
+  outline: none;
   display: flex;
   flex-direction: column;
   flex-grow: 1;
@@ -77,4 +79,10 @@ main {
 
 .site-footer p {
   margin: 0;
+}
+
+@media (max-width: 480px) {
+  .masthead nav a {
+    padding: 0 12px;
+  }
 }

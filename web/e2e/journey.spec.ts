@@ -210,3 +210,18 @@ test('keeps the answers and the running test while looking elsewhere', async ({ 
   await expect(row).toContainText('Completed', { timeout: 60_000 });
   await expect(row).toContainText(/\d+ ms/);
 });
+
+test('explains INP, without JavaScript too, and links to its parts', async ({ page, browser }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'About INP' }).click();
+  await expect(page.getByRole('heading', { name: 'INP, explained' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'On this page' }).getByText('Single-page apps').click();
+  await expect(page).toHaveURL(/\/inp#spa$/);
+  await expect(page.getByRole('heading', { name: 'Single-page apps' })).toBeInViewport();
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const plain = await context.newPage();
+  await plain.goto('/inp');
+  await expect(plain.getByRole('heading', { name: 'What a good score is' })).toBeVisible();
+  await context.close();
+});

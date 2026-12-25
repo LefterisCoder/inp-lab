@@ -1,0 +1,371 @@
+<h1>INP, explained</h1>
+<p class="intro">
+  INP stands for <strong>Interaction to Next Paint</strong>. It says how quickly a page reacts when
+  people tap, click or type. This page covers what it is, what a good score looks like, and how to
+  get one.
+</p>
+
+<ul class="facts" aria-label="The short version">
+  <li><strong>What</strong> The time from a tap until the screen can show a change.</li>
+  <li><strong>Good</strong> 200 ms or less. Over 500 ms is poor.</li>
+  <li><strong>Who</strong> Real visitors, on their own phones and connections.</li>
+  <li><strong>Since</strong> A Google Core Web Vital since March 2024.</li>
+</ul>
+
+<nav class="contents" aria-label="On this page">
+  @for (section of sections; track section.id) {
+    <a [routerLink]="[]" [fragment]="section.id">{{ section.title }}</a>
+  }
+</nav>
+
+<article>
+  <section aria-labelledby="what">
+    <h2 id="what" tabindex="-1">What INP is</h2>
+    <p>
+      You tap a menu button. For a moment nothing happens, then the menu opens. That moment is what
+      INP measures. When it is short, a page feels alive. When it is long, people wonder whether the
+      tap worked, and tap again.
+    </p>
+    <div class="columns">
+      <div>
+        <h3>What counts</h3>
+        <ul>
+          <li>Taps on a touchscreen</li>
+          <li>Mouse clicks</li>
+          <li>Key presses, on a real or on-screen keyboard</li>
+          <li>All of these inside embedded frames too, such as a video player</li>
+        </ul>
+      </div>
+      <div>
+        <h3>What does not</h3>
+        <ul>
+          <li>Scrolling</li>
+          <li>Moving the mouse over something</li>
+          <li>Zooming</li>
+          <li>How long the page took to load</li>
+        </ul>
+      </div>
+    </div>
+    <p class="tip">
+      <strong>INP stops at the next paint, not when everything is done.</strong> Say a tap shows a
+      spinner at once and the results arrive three seconds later. INP counts only the time to the
+      spinner. That is why quick feedback matters so much.
+    </p>
+  </section>
+
+  <section aria-labelledby="score">
+    <h2 id="score" tabindex="-1">What a good score is</h2>
+    <ol class="scale">
+      <li class="good"><strong>Good</strong> 200 ms or less</li>
+      <li class="fair"><strong>Needs work</strong> over 200, up to 500 ms</li>
+      <li class="poor"><strong>Poor</strong> over 500 ms</li>
+    </ol>
+    <p>
+      One quick visit is not enough. Google looks at the <strong>75th percentile</strong>: line up
+      all visits from quickest to slowest, and take the one three quarters of the way along. So for a
+      good score, at least 75 of every 100 visits must have an INP of 200 ms or less. Phones and
+      computers are judged separately.
+    </p>
+    <p>
+      Good is within reach: in Google’s December 2026 report, 85% of the sites it measures had a good
+      INP.
+    </p>
+  </section>
+
+  <section aria-labelledby="parts">
+    <h2 id="parts" tabindex="-1">What happens in one tap</h2>
+    <p>Every tap has three parts, and INP counts all of them. Knowing which one is long tells you what to fix.</p>
+    <div class="bar" aria-hidden="true">
+      <span style="flex: 2; background: #2a9d90"></span>
+      <span style="flex: 5; background: #e8603f"></span>
+      <span style="flex: 3; background: #2f6fb5"></span>
+    </div>
+    <ol class="steps">
+      <li>
+        <h3><span class="swatch" style="background: #2a9d90"></span>Waiting to start</h3>
+        <p>
+          The browser can only do one thing at a time. If it is still busy, often with scripts from
+          loading the page, your tap has to wait. Experts call this <em>input delay</em>.
+        </p>
+      </li>
+      <li>
+        <h3><span class="swatch" style="background: #e8603f"></span>Running the page’s code</h3>
+        <p>
+          The code connected to the button runs. The more it does before it finishes, the longer the
+          wait. This is the <em>processing time</em>.
+        </p>
+      </li>
+      <li>
+        <h3><span class="swatch" style="background: #2f6fb5"></span>Showing the change</h3>
+        <p>
+          The browser works out the new layout and paints it. On a page with thousands of elements
+          that can take long, even when the code was quick. This is the <em>presentation delay</em>.
+        </p>
+      </li>
+    </ol>
+    <p>Our results show the same three parts, in the same colours, for the element we tested.</p>
+  </section>
+
+  <section aria-labelledby="visit">
+    <h2 id="visit" tabindex="-1">From many taps to one score</h2>
+    <p>
+      People tap many times in one visit, but a visit gets one INP: <strong>its slowest
+      interaction</strong>, not the average. Nine taps of 50 ms and one of 700 ms give an INP of
+      700 ms.
+    </p>
+    <ul>
+      <li>
+        <strong>Busy visits get some slack.</strong> For every 50 interactions, the slowest one is
+        left out, so a single hiccup in a long visit does not decide the score.
+      </li>
+      <li>
+        <strong>The whole visit counts,</strong> from the first tap to the last, not only the time
+        just after loading.
+      </li>
+      <li>
+        <strong>No taps, no INP.</strong> Someone who only reads and scrolls gives no score at all.
+      </li>
+    </ul>
+    <p>Google then combines the visits of the last 28 days into the number you see in its tools.</p>
+  </section>
+
+  <section aria-labelledby="why">
+    <h2 id="why" tabindex="-1">Why it matters</h2>
+    <h3>For your visitors</h3>
+    <p>
+      Google found that people spend 90% of their time on a page after it has loaded. That is when
+      they open menus, fill in forms and add things to a basket, and when a slow page gets in their
+      way. It hurts most on cheaper and older phones, which need several times longer for the same
+      work.
+    </p>
+    <h3>For Google Search</h3>
+    <p>
+      INP is one of the three Core Web Vitals, next to LCP (how fast the main content appears) and
+      CLS (how much the page jumps around). Google says its ranking systems use them. It also says
+      that good scores do not guarantee a top position, and that chasing a perfect score only for
+      search may not be the best use of your time. Do it for the people using the page.
+    </p>
+  </section>
+
+  <section aria-labelledby="measure">
+    <h2 id="measure" tabindex="-1">How to find your INP</h2>
+    <p>
+      There are two kinds of measurement, and you need both. Real visits tell you <em>whether</em>
+      there is a problem. A test like ours helps you find <em>what</em> causes it.
+    </p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Real visits and lab tests compared">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col"></th>
+            <th scope="col">Real visits (“field”)</th>
+            <th scope="col">A test (“lab”)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Who taps</th>
+            <td>Your visitors, on their own phones</td>
+            <td>A program, on a computer made slower on purpose</td>
+          </tr>
+          <tr>
+            <th scope="row">Gives you</th>
+            <td>Your true INP</td>
+            <td>The time of the taps it tried, and what made them slow</td>
+          </tr>
+          <tr>
+            <th scope="row">Good for</th>
+            <td>Knowing where you stand, and whether a fix worked</td>
+            <td>Finding the cause, and checking a page before it goes live</td>
+          </tr>
+          <tr>
+            <th scope="row">Weak at</th>
+            <td>Telling you why</td>
+            <td>Guessing what real people will tap</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>See your real INP</h3>
+    <ul>
+      <li>
+        <strong><a href="https://pagespeed.web.dev/" rel="noopener">PageSpeed Insights</a>:</strong>
+        type in an address, free and with no account. A page with few visitors may show the number for
+        the whole site, or nothing.
+      </li>
+      <li>
+        <strong>Google Search Console:</strong> for your own site. The Core Web Vitals report groups
+        the pages that need work.
+      </li>
+      <li>
+        <strong>Your own measurement:</strong> Google’s free <code>web-vitals</code> library, or a
+        paid monitoring service. It can also tell you which button was slow, which Google’s own data
+        cannot.
+      </li>
+    </ul>
+    <h3>Find the cause</h3>
+    <ul>
+      <li>
+        <strong>INP Lab:</strong> we tap what is on your page, find the slowest element and show the
+        code behind it. <a routerLink="/">Test a page</a>.
+      </li>
+      <li>
+        <strong>Chrome DevTools:</strong> the Performance panel shows the time of every tap you make
+        yourself, and what the browser was doing.
+      </li>
+    </ul>
+    <p class="tip">
+      <strong>Our number is not your INP.</strong> INP comes from real visits. We report
+      <strong>lab interaction latency</strong>: how long one tap took in our test. We compare it with
+      Google’s limits as a guide.
+    </p>
+    <p>
+      <strong>Which browsers?</strong> Chrome and Edge have measured this for years. Firefox and Safari
+      gained what is needed at the end of 2025. Google’s public numbers still come only from people who
+      use Chrome and agreed to share them.
+    </p>
+  </section>
+
+  <section aria-labelledby="improve">
+    <h2 id="improve" tabindex="-1">How to make it better</h2>
+    <p>Fix the slowest tap first, then measure again. Start with the part that takes longest.</p>
+
+    <h3>If it waits to start</h3>
+    <ul>
+      <li>Load less JavaScript. Remove what you do not use, and load the rest only when needed.</li>
+      <li>Look hard at scripts from others: ads, chat windows, tracking, tag managers.</li>
+      <li>Split long work into short pieces, so that a tap can get in between.</li>
+      <li>Be careful with timers that run again and again.</li>
+    </ul>
+
+    <h3>If the code takes long</h3>
+    <ul>
+      <li>
+        Show the change first and do the rest afterwards. Saving, counting and tracking can wait until
+        the visitor has seen something happen.
+      </li>
+      <li>Do less for each tap: update what changed, not the whole page.</li>
+      <li>Move heavy calculations to a web worker, which runs beside the page.</li>
+    </ul>
+    <p>Show the change first:</p>
+    <pre tabindex="0"><code>{{ showFirst }}</code></pre>
+    <p>Break up long work:</p>
+    <pre tabindex="0"><code>{{ breakUp }}</code></pre>
+
+    <h3>If showing it takes long</h3>
+    <ul>
+      <li>Keep the page small. Thousands of elements make every change slower.</li>
+      <li>
+        Do not change a style and then read a size straight away, over and over. Each time, the browser
+        must work out the whole layout again.
+      </li>
+      <li>
+        Let the browser skip what is off screen, with the CSS property
+        <code>content-visibility: auto</code>.
+      </li>
+      <li>Do not build large pieces of the page with JavaScript in one go.</li>
+    </ul>
+    <p class="tip">
+      <strong>Not a developer?</strong> Test your page here and send the results link to the person who
+      builds your site. The step called “Fix this first” or “What ran” names the file to look at.
+    </p>
+  </section>
+
+  <section aria-labelledby="spa">
+    <h2 id="spa" tabindex="-1">Single-page apps</h2>
+    <p>
+      In a single-page app, going from one view to the next does not load a new page. The address
+      changes, but for the browser it is still the same visit to the same page.
+    </p>
+    <ul>
+      <li>
+        <strong>The official score, today:</strong> INP does not start again when the view changes. One
+        slow tap deep inside the app counts towards the address where the visitor came in.
+      </li>
+      <li>
+        <strong>What is coming:</strong> since October 2026, Google also publishes experimental numbers
+        that treat each view as its own page. It plans to make them the official ones in May 2027.
+      </li>
+    </ul>
+    <p>
+      Either way, slow taps on every view matter. That is why, when we find that a page is a single-page
+      app, we also look at a few of the views it opens.
+    </p>
+  </section>
+
+  <section aria-labelledby="myths">
+    <h2 id="myths" tabindex="-1">Common mistakes</h2>
+    <dl class="myths">
+      <dt>“My page loads fast, so my INP is fine.”</dt>
+      <dd>Loading speed is a different score, LCP. A page can load quickly and still react slowly.</dd>
+      <dt>“It feels quick on my phone.”</dt>
+      <dd>
+        A new phone can be ten times faster than an old one. Test with a slow phone too: that is what
+        some of your visitors have.
+      </dd>
+      <dt>“Lighthouse gave me 100, so INP is good.”</dt>
+      <dd>
+        Lighthouse’s usual test loads the page but never taps anything, so it cannot measure INP. It
+        shows Total Blocking Time instead, which is only a hint.
+      </dd>
+      <dt>“INP is the average of all taps.”</dt>
+      <dd>It is close to the worst one. A single slow menu can decide the score.</dd>
+      <dt>“A slow server makes INP worse.”</dt>
+      <dd>
+        Not directly. INP does not wait for the answer, only for the next paint. It goes wrong when
+        nothing is shown in the meantime because the page is busy.
+      </dd>
+      <dt>“I fixed it, but the score has not changed.”</dt>
+      <dd>Google’s number covers the last 28 days. Give it about a month to catch up.</dd>
+      <dt>“INP is the same as FID.”</dt>
+      <dd>
+        FID was the older score that INP replaced in March 2024. It only looked at the first tap, and
+        only at the wait before the code started.
+      </dd>
+    </dl>
+  </section>
+
+  <section aria-labelledby="words">
+    <h2 id="words" tabindex="-1">Words you will meet</h2>
+    <dl class="words">
+      <dt>Interaction</dt>
+      <dd>One tap, click or key press, with everything the page does because of it.</dd>
+      <dt>Millisecond (ms)</dt>
+      <dd>A thousandth of a second. 200 ms is a fifth of a second.</dd>
+      <dt>Paint, or frame</dt>
+      <dd>The browser drawing the screen again. The “next paint” in INP is the first one after the tap.</dd>
+      <dt>Main thread</dt>
+      <dd>Where the browser runs a page’s code and reacts to taps. It does one thing at a time.</dd>
+      <dt>Long task</dt>
+      <dd>Work that keeps the main thread busy for more than 50 ms. Taps have to wait for it.</dd>
+      <dt>Core Web Vitals</dt>
+      <dd>Google’s three main scores for a page: INP, LCP and CLS.</dd>
+      <dt>CrUX</dt>
+      <dd>The Chrome User Experience Report: Google’s public data from real Chrome visits.</dd>
+      <dt>TBT</dt>
+      <dd>Total Blocking Time: how long the main thread was too busy to react while a page loaded.</dd>
+    </dl>
+  </section>
+
+  <section aria-labelledby="sources">
+    <h2 id="sources" tabindex="-1">Where this comes from</h2>
+    <p>
+      From Google’s own documentation, last checked on <time datetime="2026-12-25">25 December 2026</time>.
+      INP changes now and then, so for the newest details go to the source:
+    </p>
+    <ul>
+      <li><a href="https://web.dev/articles/inp" rel="noopener">Interaction to Next Paint</a>, the full definition</li>
+      <li><a href="https://web.dev/articles/optimize-inp" rel="noopener">Optimize Interaction to Next Paint</a></li>
+      <li><a href="https://web.dev/articles/optimize-long-tasks" rel="noopener">Optimize long tasks</a></li>
+      <li><a href="https://developers.google.com/search/docs/appearance/page-experience" rel="noopener">Page experience in Google Search</a></li>
+      <li><a href="https://developer.chrome.com/docs/web-platform/soft-navigations" rel="noopener">Measuring soft navigations</a>, about single-page apps</li>
+      <li><a href="https://developer.chrome.com/docs/crux/release-notes" rel="noopener">CrUX release notes</a>, for the December 2026 figures</li>
+      <li><a href="https://developers.google.com/speed/docs/insights/v5/about" rel="noopener">About PageSpeed Insights</a></li>
+    </ul>
+  </section>
+</article>
+
+<div class="try">
+  <p>Now see how your own page does.</p>
+  <a routerLink="/">Test a page</a>
+</div>

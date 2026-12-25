@@ -18,5 +18,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/run/run-page').then((m) => m.RunPage),
     title: 'INP Lab — report',
   },
+  {
+    path: 'inp',
+    loadComponent: () => import('./pages/inp/inp-page').then((m) => m.InpPage),
+    title: 'INP Lab — what INP is and how to improve it',
+  },
   { path: '**', redirectTo: '' },
 ];

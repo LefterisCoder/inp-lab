@@ -74,11 +74,13 @@
           single-page app. That matters for what the real metrics will say.
         </p>
         <p>
-          In the field, <strong>INP and CLS do not reset on a route change</strong>. The
+          In Google's official scores, <strong>INP and CLS do not reset on a route change</strong>. The
           document never unloads, so interactions and layout shifts on
           <code>{{ report().target.routeChangedTo ?? 'a later route' }}</code> keep counting toward
           the page a visitor first landed on. One slow route can therefore define the score
-          of an address a visitor never had trouble with.
+          of an address a visitor never had trouble with. Google also publishes experimental
+          scores that do start again on each route.
+          <a routerLink="/inp" fragment="spa">More about single-page apps</a>
         </p>
         <p>
           That is why this scan also went into up to three of the routes it could open with one

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Run, RunProgress, RunStatus } from '../api/api.types';
 import { MeasuringNow } from './measuring-now';
@@ -53,7 +54,7 @@ const measuring = (completed: number, total = 6, warmups = 1): RunProgress => ({
 });
 
 beforeEach(() => {
-  TestBed.configureTestingModule({ imports: [MeasuringNow] });
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
 });
 
 describe('MeasuringNow', () => {

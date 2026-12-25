@@ -36,6 +36,7 @@ npm run e2e     # Playwright journey tests; needs the full stack running
 | Route | Render mode | What it does |
 |---|---|---|
 | `/` | Client | The form: a bundled scenario, or any public URL plus the element to tap. Scenarios come from `/api/scenarios`, so the allow-list is never duplicated here. |
+| `/inp` | **Build** | What INP is, for visitors. Dated facts with sources; Google plans to change how single-page apps are scored in May 2027. |
 | `/runs/:id` | **Server** | The report, plus live status while the run is still going. |
 | `/runs` | Server | Recent runs with their medians. |
 

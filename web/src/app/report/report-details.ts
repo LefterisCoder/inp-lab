@@ -1,11 +1,12 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { Report } from '../api/api.types';
 
 /** Everything a report holds, for whoever has to fix what it found. */
 @Component({
   selector: 'app-report-details',
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, RouterLink],
   templateUrl: './report-details.html',
   styleUrl: './report-details.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
