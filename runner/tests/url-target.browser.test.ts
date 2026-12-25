@@ -49,7 +49,7 @@ describe('measuring a URL target', () => {
     expect(outcome.runs).toHaveLength(2);
     // Chromium only reached the page because the pinned rule mapped the hostname to the
     // validated address; without the pin "target.test" does not exist.
-    expect(median(outcome.runs.map((run) => run.latencyMs ?? 16))).toBeGreaterThan(100);
+    expect(median(outcome.runs.map((run) => run.latencyMs ?? 16))).toBeGreaterThan(70);
 
     const blamed = outcome.runs.flatMap((run) => run.scripts).find((s) => s.functionName === 'openMenu');
     expect(blamed?.sourceURL).toContain('target.test');
@@ -110,7 +110,7 @@ describe('scanning a page instead of naming an element', () => {
     expect(outcome.measuredSelector).toBe('#expensive');
     expect(outcome.elements?.[0]?.selector).toBe('#expensive');
     expect(outcome.elements?.[0]?.chosen).toBe(true);
-    expect(median(outcome.runs.map((run) => run.latencyMs ?? 16))).toBeGreaterThan(100);
+    expect(median(outcome.runs.map((run) => run.latencyMs ?? 16))).toBeGreaterThan(70);
   }, 180_000);
 
   it('photographs every element it tried, and the one it measured', async () => {

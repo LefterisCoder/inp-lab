@@ -166,7 +166,7 @@ npm run test:browser  # real Chromium, ~40s
 ```
 
 The browser tests assert relationships, not timings: `slow-menu` is at least twice
-`fast-menu`, throttling raises latency by at least half again, `openMenu` is blamed, and
+`fast-menu`, an old phone is at least half again as slow as an everyday one, `openMenu` is blamed, and
 `late-shift` registers official CLS. Absolute thresholds would be flaky across machines.
 
 ## Scanning a page
