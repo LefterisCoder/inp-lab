@@ -196,6 +196,8 @@ test('keeps the answers and the running test while looking elsewhere', async ({ 
   await expect(page.getByRole('heading', { name: 'What should we tap?' })).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByLabel('Page address')).toHaveValue('https://www.wikipedia.org/');
+  await page.reload();
+  await expect(page.getByLabel('Page address')).toHaveValue('https://www.wikipedia.org/');
 
   await page.getByRole('button', { name: 'Try a sample page' }).click();
   await startWithTwoTaps(page);

@@ -10,6 +10,11 @@ let http: HttpTestingController;
 let host: HTMLElement;
 
 beforeEach(async () => {
+  sessionStorage.clear();
+  await openPage();
+});
+
+async function openPage(): Promise<void> {
   TestBed.configureTestingModule({
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'runs/:id', children: [] }])],
   });
@@ -24,7 +29,7 @@ beforeEach(async () => {
     defaultRepeats: 5,
   });
   await fixture.whenStable();
-});
+}
 
 async function press(name: string): Promise<void> {
   const button = [...host.querySelectorAll('button')].find(
@@ -135,6 +140,32 @@ describe('SubmitPage', () => {
     await visitAgain();
     expect(heading()).toBe('Which page should we test?');
     expect((host.querySelector('#url') as HTMLInputElement).value).toBe('https://example.com/shop');
+  });
+
+  it('keeps the answers through a refresh', async () => {
+    await type('#url', 'https://example.com/shop');
+    await press('Next');
+    await press('Next');
+    await press('More taps');
+
+    TestBed.resetTestingModule();
+    await openPage();
+    expect(heading()).toBe('Ready to tap?');
+    await press('Start the test');
+    expect(sent()).toMatchObject({ url: 'https://example.com/shop', repeats: 6 });
+  });
+
+  it('ignores saved answers that no longer make sense', async () => {
+    TestBed.resetTestingModule();
+    sessionStorage.setItem(
+      'inp-lab.test-form',
+      JSON.stringify({ step: 9, phone: 'fax', connection: null, repeats: 900, url: 7 }),
+    );
+    await openPage();
+    expect(heading()).toBe('Which page should we test?');
+    await press('Try a sample page');
+    expect(host.querySelector('output')?.textContent).toBe('25');
+    expect((host.querySelector('#phone') as HTMLSelectElement).value).toBe('everyday');
   });
 
   it('shows why a test was refused, and lets it be tried again', async () => {

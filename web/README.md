@@ -77,12 +77,13 @@ metric**, and the footer of every page says that this app reports lab interactio
 Two root services built on signals, with no state library:
 
 - **`TestFormStore`** holds the answers on the measure page, so leaving it or testing the same
-  address again does not mean starting over.
+  address again does not mean starting over. The tab's session storage keeps them through a
+  refresh; they go when the tab does.
 - **`RunsStore`** holds the run last opened, its live stream and the recent list. A running
   test keeps its place while you look elsewhere, and its row in the list updates with it.
 
 What only one component cares about, such as which finding is showing, stays a signal in that
-component. Nothing is written to the browser, so a refresh starts clean.
+component.
 
 ## Things worth knowing
 

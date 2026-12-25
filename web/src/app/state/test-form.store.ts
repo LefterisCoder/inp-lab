@@ -1,17 +1,28 @@
-import { inject, Injectable, signal, type WritableSignal } from '@angular/core';
+import {
+  afterNextRender,
+  effect,
+  inject,
+  Injectable,
+  Injector,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { type Observable, tap } from 'rxjs';
 import { ApiClient } from '../api/api.client';
 import type { CreateRun, Run } from '../api/api.types';
-import { type Connection, type Phone, PROFILES } from '../api/throttling-labels';
+import { type Connection, CONNECTIONS, type Phone, PHONES, PROFILES } from '../api/throttling-labels';
 
 type Step = 1 | 2 | 3;
 
 /** What the API accepts. */
 const MAX_REPEATS = 25;
 
+const STORAGE_KEY = 'inp-lab.test-form';
+
 /**
  * The answers to the measure page's three questions. They live outside the page, so leaving
- * it and coming back, or testing the same address again, does not mean starting over.
+ * it and coming back, or testing the same address again, does not mean starting over. They are
+ * also kept in the tab's session storage, which survives a refresh and goes with the tab.
  */
 @Injectable({ providedIn: 'root' })
 export class TestFormStore {
@@ -33,6 +44,16 @@ export class TestFormStore {
 
   readonly submitting = signal(false);
   readonly problem = signal('');
+
+  constructor() {
+    const injector = inject(Injector);
+    // The server renders an empty form and hydration expects to find it, so the saved answers
+    // go in only once that is done. Never runs on the server.
+    afterNextRender(() => {
+      this.restore();
+      effect(() => this.save(), { injector });
+    });
+  }
 
   chosenScenario(): string {
     return this.scenario() || this.catalog.value()?.scenarios[0]?.name || '';
@@ -105,6 +126,49 @@ export class TestFormStore {
     this.submitting.set(false);
     this.sample.set(false);
     this.goTo(1);
+  }
+
+  private save(): void {
+    const answers = {
+      step: this.step(),
+      sample: this.sample(),
+      scenario: this.scenario(),
+      url: this.url(),
+      scan: this.scan(),
+      selector: this.selector(),
+      phone: this.phone(),
+      connection: this.connection(),
+      repeats: this.repeats(),
+    };
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(answers));
+    } catch {
+      // Storage can be blocked or full; the form works without it.
+    }
+  }
+
+  /** Takes over only what still makes sense: an older version may have saved something else. */
+  private restore(): void {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>;
+      const { step, phone, connection, repeats } = saved;
+      if (step === 1 || step === 2 || step === 3) this.step.set(step);
+      if (typeof phone === 'string' && phone in PHONES) this.phone.set(phone as Phone);
+      if (typeof connection === 'string' && connection in CONNECTIONS) {
+        this.connection.set(connection as Connection);
+      }
+      if (Number.isInteger(repeats)) this.changeTaps((repeats as number) - this.repeats());
+      for (const answer of ['scenario', 'url', 'selector'] as const) {
+        const value = saved[answer];
+        if (typeof value === 'string') this[answer].set(value);
+      }
+      for (const answer of ['sample', 'scan'] as const) {
+        const value = saved[answer];
+        if (typeof value === 'boolean') this[answer].set(value);
+      }
+    } catch {
+      // Nothing readable was saved, so the form starts empty.
+    }
   }
 
   private goTo(step: Step): void {
