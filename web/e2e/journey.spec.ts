@@ -1,4 +1,7 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+/** The report's headline, whatever the verdict. */
+const VERDICT = /is quick|could be quicker|is slow to react/;
 
 /** Queues a run through the API and waits for it to finish, for tests that need a report. */
 async function completedRun(request: APIRequestContext): Promise<string> {
@@ -21,45 +24,48 @@ async function completedRun(request: APIRequestContext): Promise<string> {
   return id;
 }
 
+/** Turns the default five taps down to two, then starts the run. */
+async function startWithTwoTaps(page: Page): Promise<void> {
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Fewer taps' }).click();
+  await page.getByRole('button', { name: 'Start the test' }).click();
+}
+
 test('measures an interaction and shows the report', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'Measure an interaction' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Which page should we test?' })).toBeVisible();
 
-  const scenario = page.getByLabel('Page and interaction');
-  await expect(scenario).toBeVisible();
-  await scenario.selectOption('slow-menu');
-  await page.getByLabel('Repeats').fill('2');
-
-  await page.getByRole('button', { name: 'Measure it' }).click();
+  await page.getByRole('button', { name: 'Try a sample page' }).click();
+  await expect(page.getByRole('heading', { name: 'Ready to tap?' })).toBeFocused();
+  await page.getByLabel('Sample page').selectOption('slow-menu');
+  await startWithTwoTaps(page);
 
   // The form hands over to the report page for the new run.
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
 
-  // Live status arrives over SSE, with no reload and no polling by the page.
-  await expect(
-    page.getByRole('heading', { name: /Waiting for a worker|Measuring now/ }),
-  ).toBeVisible();
+  // Live status arrives over SSE, with no reload and no polling by the page. The taps are
+  // counted by real progress events from the worker rather than a timer.
+  await expect(page.getByRole('heading', { name: /Tap \d of 2/ })).toBeVisible({ timeout: 90_000 });
+  // Two taps and the practice one.
+  await expect(page.locator('.piece')).toHaveCount(3);
+  await expect(page.getByText(/\d:\d\d so far/)).toBeVisible();
 
-  // The checklist walks the stages of the run, driven by real progress events from the
-  // worker rather than a timer.
-  await expect(page.getByText('Replay the interaction')).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText(
-    /Waiting for a worker|Open Chromium|Warm-up run|Repeat \d of 2|Build the report/,
-    { timeout: 90_000 },
-  );
-  await expect(page.locator('.count')).toHaveText(/to go|Repeat \d of 2|2 of 2 done/);
-  await expect(page.getByText(/\d:\d\d elapsed/)).toBeVisible();
-
-  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible({
     timeout: 120_000,
   });
 
-  await expect(page.getByText(/median over 2 runs/)).toBeVisible();
-  await expect(page.getByText('openMenu')).toBeVisible();
-  await expect(page.getByText('/slow-menu/menu.js')).toBeVisible();
+  await expect(page.getByText('middle of 2 taps')).toBeVisible();
+
+  // The findings walk from the time to the script to what moved.
+  await page.getByRole('button', { name: /^Next/ }).click();
+  await expect(page.locator('.scripts')).toContainText('menu.js');
+  await expect(page.locator('.scripts')).toContainText('openMenu');
+  await page.getByRole('button', { name: /^Next/ }).click();
+  await expect(page.getByRole('heading', { name: 'Something moved' })).toBeFocused();
 
   // Both layout-shift numbers, with the explanation of why they disagree.
+  await page.getByText('Technical details').click();
+  await expect(page.getByText('/slow-menu/menu.js')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Layout shift' })).toBeVisible();
   await expect(page.getByText(/These disagree on purpose/)).toBeVisible();
 
@@ -77,8 +83,9 @@ test('renders a finished report on the server, without JavaScript', async ({ bro
   const page = await context.newPage();
   await page.goto(`/runs/${id}`);
 
-  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible();
-  await expect(page.getByText(/median over 2 runs/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible();
+  await expect(page.getByText('middle of 2 taps')).toBeVisible();
+  await page.getByText('Technical details').click();
   await expect(page.getByRole('heading', { name: 'Scripts responsible' })).toBeVisible();
 
   await context.close();
@@ -95,39 +102,39 @@ test('lists recent runs and links to their reports', async ({ page, request }) =
 
   await page.getByRole('link', { name: 'slow-menu' }).first().click();
   await expect(page).toHaveURL(new RegExp(`/runs/[0-9a-f-]{36}$`));
-  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible();
   expect(id).toMatch(/[0-9a-f-]{36}/);
 });
 
 test('measures a public URL given a selector', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('radio', { name: 'Any public URL' }).click();
-
   await page.getByLabel('Page address').fill('https://www.wikipedia.org/');
-  await page.getByLabel('Element to tap').fill('#searchInput');
-  await page.getByLabel('Repeats').fill('2');
-  await page.getByRole('button', { name: 'Measure it' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByText('Something specific').click();
+  await page.getByLabel('CSS selector').fill('#searchInput');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await startWithTwoTaps(page);
 
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole('heading', { name: 'https://www.wikipedia.org/' })).toBeVisible();
   await expect(page.getByText('#searchInput')).toBeVisible();
 
-  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible({
     timeout: 150_000,
   });
+  await expect(page.locator('.where')).toContainText('www.wikipedia.org');
 });
 
 test('scans a page and names the slow element itself', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('radio', { name: 'Any public URL' }).click();
-
   // No selector: the run has to work out what is worth tapping.
   await page.getByLabel('Page address').fill('https://www.wikipedia.org/');
-  await page.getByLabel('Repeats').fill('2');
-  await page.getByRole('button', { name: 'Measure it' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('radio', { name: 'Find the slowest for me' })).toBeChecked();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await startWithTwoTaps(page);
 
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole('heading', { name: 'Lab interaction latency' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible({
     timeout: 240_000,
   });
 
@@ -139,10 +146,10 @@ test('scans a page and names the slow element itself', async ({ page }) => {
 
 test('refuses a private address from the form, with a reason', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('radio', { name: 'Any public URL' }).click();
-
   await page.getByLabel('Page address').fill('http://169.254.169.254/latest/meta-data/');
-  await page.getByRole('button', { name: 'Measure it' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Start the test' }).click();
 
   // The page says why, and stays put rather than queueing anything.
   await expect(page.getByRole('alert')).toContainText('cloud metadata');
@@ -151,9 +158,8 @@ test('refuses a private address from the form, with a reason', async ({ page }) 
 
 test('shows INP facts while a run is measuring', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Page and interaction').selectOption('slow-menu');
-  await page.getByLabel('Repeats').fill('2');
-  await page.getByRole('button', { name: 'Measure it' }).click();
+  await page.getByRole('button', { name: 'Try a sample page' }).click();
+  await startWithTwoTaps(page);
 
   await expect(page.getByRole('heading', { name: 'While you wait: about INP' })).toBeVisible();
   await expect(page.locator('.fact-body')).not.toBeEmpty();

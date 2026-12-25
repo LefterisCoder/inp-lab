@@ -17,9 +17,9 @@
         <thead>
           <tr>
             <th scope="col">Target</th>
-            <th scope="col">Throttling</th>
+            <th scope="col">Phone and connection</th>
             <th scope="col">Status</th>
-            <th scope="col" class="num">Median</th>
+            <th scope="col" class="num">Middle result</th>
             <th scope="col">Started</th>
           </tr>
         </thead>
@@ -29,9 +29,9 @@
               <td class="target-cell">
                 <a [routerLink]="['/runs', row.id]">{{ row.label }}</a>
               </td>
-              <td class="mono">{{ row.throttling }}</td>
+              <td>{{ throttlingLabel(row.throttling) }}</td>
               <td><app-status-badge [status]="row.status" /></td>
-              <td class="num">
+              <td class="num median">
                 {{ row.medianLatencyMs !== null ? row.medianLatencyMs + ' ms' : '—' }}
               </td>
               <td>{{ row.createdAt | date: 'short' }}</td>

@@ -1,0 +1,165 @@
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 18px 20px;
+  border: 10px solid var(--ink);
+  border-radius: 44px;
+  background: var(--surface);
+}
+
+.phone-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #e7f0ef;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.key svg {
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.phone:not(.tapping) .menu {
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 7px #ff8364;
+}
+
+.line {
+  width: 76px;
+  height: 12px;
+  border-radius: 6px;
+  background: #c3d8d6;
+}
+
+.line.long {
+  width: 66%;
+}
+
+.photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 178px;
+  border-radius: 20px;
+  background: #ffd9a8;
+}
+
+.photo svg {
+  width: 110px;
+}
+
+.size,
+.basket {
+  width: 100%;
+  height: 50px;
+  border-radius: 16px;
+}
+
+.basket {
+  height: 54px;
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 700;
+}
+
+/* ---- the tap, on one shared four-second loop ---- */
+
+.tapping {
+  position: relative;
+  height: 516px;
+  overflow: hidden;
+}
+
+.tapping .menu {
+  animation: press 4s linear infinite;
+}
+
+.drawer {
+  position: absolute;
+  inset: 78px auto 0 0;
+  width: 74%;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 26px 22px;
+  border-radius: 0 24px 0 0;
+  background: #ff8364;
+  animation: drawer 4s ease-out infinite;
+}
+
+.drawer span {
+  width: 74%;
+  height: 13px;
+  border-radius: 7px;
+  background: var(--ink);
+}
+
+.drawer span:nth-child(even) {
+  width: 50%;
+}
+
+.ripple {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 44px;
+  height: 44px;
+  border: 4px solid #ff8364;
+  border-radius: 50%;
+  opacity: 0;
+  animation: ripple 4s ease-out infinite;
+}
+
+.finger {
+  position: absolute;
+  left: 32px;
+  top: 32px;
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--ink);
+  animation: finger 4s ease-in-out infinite;
+}
+
+@keyframes press {
+  0%, 20%, 72%, 100% { transform: scale(1); background: #e7f0ef; }
+  22%, 71% { transform: scale(0.9); background: #ff8364; }
+}
+
+@keyframes finger {
+  0%, 4%, 100% { transform: translate(120px, 170px); }
+  18%, 88% { transform: translate(0, 0); }
+}
+
+@keyframes ripple {
+  0%, 20% { transform: scale(0.5); opacity: 0; }
+  21% { transform: scale(0.5); opacity: 1; }
+  40%, 100% { transform: scale(1.7); opacity: 0; }
+}
+
+@keyframes drawer {
+  0%, 71%, 99%, 100% { transform: translateX(-102%); }
+  76%, 94% { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone * {
+    animation: none !important;
+  }
+}

@@ -1,72 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Report } from '../api/api.types';
 import { ReportView } from './report-view';
-
-function reportWith(overrides: Partial<Report['summary']> = {}, runs: Report['runs'] = []): Report {
-  return {
-    reportVersion: 3,
-    generatedAt: '2026-12-22T20:00:00.000Z',
-    metric: { id: 'lab-interaction-latency', label: 'lab interaction latency', note: 'not INP' },
-    target: {
-      scanned: false,
-      routeChangedTo: null,
-      kind: 'fixture',
-      name: 'slow-menu',
-      title: 'Menu with an expensive click handler',
-      interaction: 'tap the menu button',
-    },
-    throttling: {
-      name: 'mobile-slow-4g',
-      description: '4x CPU',
-      cpuRate: 4,
-      network: { downloadKbps: 1638.4, uploadKbps: 768, latencyMs: 150 },
-    },
-    environment: { chromiumVersion: '161.0.0.0', observableThresholdMs: 16, arch: 'arm64', platform: 'linux', cpuCount: 8, inContainer: true },
-    runs,
-    summary: {
-      repeats: 3,
-      latencyMs: { median: 208, min: 200, max: 216, p75: 216 },
-      runsBelowThreshold: 0,
-      clsOfficial: { median: 0, min: 0, max: 0, p75: 0 },
-      shiftAfterInteraction: { median: 0.0498, min: 0.0498, max: 0.0498, p75: 0.0498 },
-      topScripts: [],
-      ...overrides,
-    },
-  };
-}
-
-function scannedReport(elements: Report['elements']): Report {
-  const base = reportWith();
-  return {
-    ...base,
-    target: {
-      kind: 'url',
-      name: 'example.com',
-      title: 'https://example.com/car',
-      interaction: 'tap #to-results',
-      scanned: true,
-      routeChangedTo: elements?.find((element) => element.chosen)?.routeChangedTo ?? null,
-    },
-    elements,
-  };
-}
-
-function element(overrides: Partial<NonNullable<Report['elements']>[number]> = {}) {
-  return {
-    selector: '#to-results',
-    label: 'Results',
-    tag: 'a',
-    latencyMs: 180,
-    clsOfficial: 0,
-    shiftAfterInteraction: 0.05,
-    scripts: [],
-    skipped: null,
-    routeChangedTo: null,
-    chosen: true,
-    ...overrides,
-  };
-}
+import { element, reportWith, scannedReport } from './report.fixtures';
 
 function render(report: Report): ComponentFixture<ReportView> {
   const fixture = TestBed.createComponent(ReportView);
@@ -76,106 +13,90 @@ function render(report: Report): ComponentFixture<ReportView> {
 }
 
 beforeEach(() => {
-  TestBed.configureTestingModule({ imports: [ReportView] });
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
 });
 
-describe('ReportView', () => {
-  it('shows the median latency as the headline', () => {
-    const text = render(reportWith()).nativeElement.textContent as string;
-    expect(text).toContain('208');
-    expect(text).toContain('median over 3 runs');
-  });
+const latency = (median: number) => ({ latencyMs: { median, min: median, max: median, p75: median } });
 
-  it('explains that a fast interaction is below the observable threshold', () => {
-    const text = render(reportWith({ latencyMs: null, runsBelowThreshold: 3 })).nativeElement
-      .textContent as string;
-    expect(text).toContain('< 16');
-    expect(text).toContain('unmeasurable');
-  });
-
-  it('says plainly when no script was blamed, rather than showing an empty table', () => {
-    const text = render(reportWith()).nativeElement.textContent as string;
-    expect(text).toContain('No script was blamed');
-    expect(text).toContain('longer than');
-  });
-
-  it('ranks the scripts it was given', () => {
-    const text = render(
-      reportWith({
-        topScripts: [
-          {
-            sourceURL: 'http://127.0.0.1:1234/slow-menu/menu.js',
-            functionName: 'openMenu',
-            invoker: 'BUTTON#menu-toggle.onclick',
-            invokerType: 'event-listener',
-            durationMs: 184,
-            forcedStyleAndLayoutMs: 2.3,
-          },
-        ],
-      }),
-    ).nativeElement.textContent as string;
-
-    expect(text).toContain('openMenu');
-    // The long origin is trimmed to the path so the table stays readable.
-    expect(text).toContain('/slow-menu/menu.js');
-    expect(text).not.toContain('127.0.0.1:1234');
-  });
-
-  it('explains why CLS is zero while the interaction clearly moved the page', () => {
-    const text = render(reportWith()).nativeElement.textContent as string;
-    expect(text).toContain('These disagree on purpose');
-  });
-
-  it('does not claim a disagreement when both shift numbers are zero', () => {
-    const text = render(
-      reportWith({ shiftAfterInteraction: { median: 0, min: 0, max: 0, p75: 0 } }),
-    ).nativeElement.textContent as string;
-    expect(text).not.toContain('These disagree on purpose');
-  });
-
-  it('marks an individual run that stayed below the threshold', () => {
-    const text = render(
-      reportWith({}, [
-        {
-          index: 1,
-          latencyMs: null,
-          eventName: null,
-          phases: null,
-          scripts: [],
-          clsOfficial: 0,
-          shiftAfterInteraction: 0,
-        },
-      ]),
-    ).nativeElement.textContent as string;
-    expect(text).toContain('below 16 ms');
-  });
-
-  it('shows the phase breakdown from the first run that has one', () => {
-    const text = render(
-      reportWith({}, [
-        {
-          index: 1,
-          latencyMs: 208,
-          eventName: 'click',
-          phases: { inputDelayMs: 18, processingMs: 187.7, presentationMs: 10.3 },
-          scripts: [],
-          clsOfficial: 0,
-          shiftAfterInteraction: 0.0498,
-        },
-      ]),
-    ).nativeElement.textContent as string;
-
-    expect(text).toContain('Input delay');
-    expect(text).toContain('187.7');
-  });
+const measured = (
+  latencyMs: number | null,
+  phases: Report['runs'][number]['phases'] = null,
+): Report['runs'][number] => ({
+  index: 1,
+  latencyMs,
+  eventName: 'click',
+  phases,
+  scripts: [],
+  clsOfficial: 0,
+  shiftAfterInteraction: 0,
 });
 
-describe('ReportView on a scanned page', () => {
-  it('says which page and element the measurement came from', () => {
-    const text = render(scannedReport([element()])).nativeElement.textContent as string;
-    expect(text).toContain('Found on');
-    expect(text).toContain('/car');
-    expect(text).toContain('#to-results');
+const query = (fixture: ComponentFixture<ReportView>, selector: string) =>
+  (fixture.nativeElement as HTMLElement).querySelector(selector);
+
+const headlineOf = (report: Report) => query(render(report), 'h1')?.textContent;
+
+/** Presses the coral button, which leads to the next finding. */
+function next(fixture: ComponentFixture<ReportView>): string {
+  (query(fixture, '.next') as HTMLElement).click();
+  fixture.detectChanges();
+  return query(fixture, '.findings')?.textContent ?? '';
+}
+
+describe('ReportView verdict', () => {
+  it('judges the median by the INP limits, which include their own edge', () => {
+    expect(headlineOf(reportWith(latency(200)))).toBe('The menu is quick');
+    expect(headlineOf(reportWith(latency(201)))).toBe('The menu could be quicker');
+    expect(headlineOf(reportWith(latency(500)))).toBe('The menu could be quicker');
+    expect(headlineOf(reportWith(latency(501)))).toBe('The menu is slow to react');
+  });
+
+  it('puts the marker in the matching arc, and never past the end of the dial', () => {
+    const marker = (ms: number) =>
+      Number(/rotate\(([\d.]+)/.exec(
+        query(render(reportWith(latency(ms))), '.marker')?.getAttribute('transform') ?? '',
+      )?.[1]);
+    expect(marker(100)).toBe(45);
+    expect(marker(630)).toBeCloseTo(283.8, 1);
+    expect(marker(5000)).toBe(358);
+  });
+
+  it('names the element a scan found, shortening a long name', () => {
+    expect(headlineOf(scannedReport([element()]))).toContain('“Results”');
+    expect(headlineOf(scannedReport([element({ label: 'a'.repeat(60) })]))).toContain('a…”');
+  });
+
+  it('does not put a bare selector in the headline', () => {
+    expect(headlineOf(scannedReport(undefined))).toMatch(/^That tap/);
+  });
+
+  it('explains taps too quick to measure', () => {
+    const text = render(
+      reportWith({ latencyMs: null, runsBelowThreshold: 3 }, [measured(null)]),
+    ).nativeElement.textContent as string;
+    expect(text).toMatch(/<\s*16/);
+    expect(text).toContain('is quick');
+    expect(text).toContain('nothing to break down');
+  });
+
+  it('says which taps the middle leaves out', () => {
+    const text = render(
+      reportWith({ runsBelowThreshold: 1 }, [measured(208), measured(null), measured(208)]),
+    ).nativeElement.textContent as string;
+    expect(text).toContain('middle of 2 taps');
+    expect(text).toContain('208, under 16, 208 ms');
+    expect(text).toContain('left out');
+  });
+
+  it('shows the picture of the measured element, data URI and all', () => {
+    // Angular sanitises [src]; a JPEG data URI has to survive it or the image is blank.
+    const shot = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const fixture = render({ ...reportWith(), elementScreenshot: shot });
+    expect(query(fixture, '.element-shot')?.getAttribute('src')).toBe(shot);
+  });
+
+  it('leaves the picture out when none was taken', () => {
+    expect(query(render({ ...reportWith(), elementScreenshot: null }), '.element-shot')).toBeNull();
   });
 
   it('says where a route change went, and that the page did not reload', () => {
@@ -184,25 +105,59 @@ describe('ReportView on a scanned page', () => {
     expect(text).toContain('/car/results');
     expect(text).toContain('without reloading the page');
   });
+});
 
-  it('explains that INP and CLS do not reset on a route change', () => {
-    const text = render(scannedReport([element({ routeChangedTo: '/car/results' })])).nativeElement
-      .textContent as string;
-    expect(text).toContain('This page routes in the browser');
-    expect(text).toContain('do not reset on a route change');
-    expect(text).toContain('keep counting toward');
+describe('ReportView findings', () => {
+  it('breaks down the tap closest to the median', () => {
+    const text = query(
+      render(
+        reportWith({}, [
+          measured(400, { inputDelayMs: 390, processingMs: 5, presentationMs: 5 }),
+          measured(208, { inputDelayMs: 18, processingMs: 180, presentationMs: 10 }),
+        ]),
+      ),
+      '.findings',
+    )?.textContent;
+    expect(text).toContain('180 ms');
+    expect(text).toContain('Almost all of the wait is the page’s own code');
   });
 
-  it('leaves the single-page-app note out when nothing routed', () => {
-    // An ordinary page should not be told about a problem it does not have.
-    const text = render(scannedReport([element({ routeChangedTo: null })])).nativeElement
-      .textContent as string;
-    expect(text).not.toContain('This page routes in the browser');
+  it('names the file to fix, then what moved', () => {
+    const fixture = render(
+      reportWith({
+        topScripts: [
+          {
+            sourceURL: 'http://127.0.0.1:1234/slow-menu/menu.js?v=2',
+            functionName: 'openMenu',
+            invoker: 'BUTTON#menu-toggle.onclick',
+            invokerType: 'event-listener',
+            durationMs: 184,
+            forcedStyleAndLayoutMs: 2.3,
+          },
+        ],
+      }),
+    );
+    const fix = next(fixture);
+    expect(fix).toContain('Fix this first');
+    expect(fix).toContain('menu.js');
+    expect(fix).not.toContain('?v=2');
+    expect(fix).toContain('openMenu');
+
+    const moved = next(fixture);
+    expect(moved).toContain('Something moved');
+    expect(moved).toContain('do not show this');
+    expect(moved).toContain('Test another tap');
   });
 
-  it('marks the route a link went to in the element table', () => {
-    const fixture = render(scannedReport([element({ routeChangedTo: '/car/results' })]));
-    const tag = fixture.nativeElement.querySelector('.route-tag') as HTMLElement;
-    expect(tag.textContent?.trim()).toBe('→ /car/results');
+  it('does not ask for a fix, or claim movement, when there is none', () => {
+    const fixture = render(
+      reportWith({
+        ...latency(40),
+        shiftAfterInteraction: { median: 0, min: 0, max: 0, p75: 0 },
+      }),
+    );
+    expect(query(fixture, '.findings')?.textContent).not.toContain('Fix this first');
+    expect(next(fixture)).toContain('No script was blamed');
+    expect(next(fixture)).toContain('Nothing on the page jumped');
   });
 });

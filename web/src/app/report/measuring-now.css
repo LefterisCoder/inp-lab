@@ -1,158 +1,98 @@
-/*
- * The checklist board, mapped onto the app's theme tokens so it reads correctly in light
- * and dark, keeping the design's accents: blue for finished and in-flight, amber for the
- * repeat currently being measured.
- */
-.measuring {
+:host {
+  flex-grow: 1;
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  text-align: center;
 }
 
-.head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
+.ring {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  aspect-ratio: 1;
 }
 
-.intro {
+.ring > svg {
+  display: block;
+  width: 100%;
+}
+
+.piece {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 20;
+  stroke-linecap: round;
+}
+
+.piece.done {
+  stroke: var(--ink);
+}
+
+.piece.active {
+  stroke: #ff8364;
+}
+
+app-phone {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 304px;
+  transform: translate(-50%, -50%) scale(0.6);
+  text-align: center;
+}
+
+.now {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
-.intro h2 {
+h1 {
   margin: 0;
+  font-size: clamp(42px, 6vw, 68px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.06;
+  text-wrap: balance;
 }
 
-.intro p {
+p {
   margin: 0;
-  max-width: 52ch;
-  color: var(--ink-muted);
   text-wrap: pretty;
 }
 
-.elapsed {
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-  line-height: 1.6;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.now p {
+  font-size: 18px;
 }
 
-/* ---- the checklist ---- */
-
-.steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.steps li {
-  display: flex;
-  gap: 14px;
-}
-
-.rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 22px;
-  flex-shrink: 0;
-}
-
-.icon {
-  display: block;
-}
-
-.spinner {
-  animation: lab-spin 1.2s linear infinite;
-}
-
-.line {
-  width: 2px;
-  flex-grow: 1;
-  border-radius: 1px;
-  background: var(--line);
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-bottom: 22px;
-  min-width: 0;
-}
-
-.body.last {
-  padding-bottom: 0;
-}
-
-.name {
-  font-weight: 600;
-  line-height: 22px;
-}
-
-/* A step not reached yet is dimmed, so the eye lands on the one in flight. */
-.is-waiting .name {
-  color: var(--ink-muted);
-}
-
-.note {
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-}
-
-/* ---- the per-repeat ticks ---- */
-
-.repeats {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-top: 8px;
-  flex-wrap: wrap;
-}
-
-.ticks {
-  display: flex;
-  gap: 5px;
-}
-
-.tick {
-  width: 28px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--line);
-}
-
-.tick.done {
-  background: var(--accent);
-}
-
-.tick.active {
-  background: var(--warn);
-}
-
-.count {
-  font-size: 0.8125rem;
-  color: var(--ink);
+.now strong {
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes lab-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.quiet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 480px;
+  color: var(--ink-muted);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .measuring *,
-  .measuring *::before,
-  .measuring *::after {
-    animation: none !important;
+.target {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+app-inp-facts {
+  width: 100%;
+  max-width: 480px;
+}
+
+/* The ring shrinks with the screen but the phone is drawn in pixels. */
+@media (max-width: 500px) {
+  app-phone {
+    transform: translate(-50%, -50%) scale(0.42);
   }
 }

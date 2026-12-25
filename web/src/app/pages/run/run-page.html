@@ -6,25 +6,24 @@
     <p><a routerLink="/runs">See recent runs</a> or <a routerLink="/">measure a new one</a>.</p>
   </div>
 } @else if (run.value(); as current) {
-  <h1 class="target-title">{{ current.scenario ?? current.url }}</h1>
-  <p class="lede">
-    <app-status-badge [status]="current.status" />
-    <span style="margin-left: 0.5rem">
-      {{ current.throttling }} · {{ current.repeats }} repeats
-      @if (current.selector) {
-        · tapping <code>{{ current.selector }}</code>
-      }
-    </span>
-  </p>
-
   @if (waiting()) {
     <app-measuring-now [run]="current" />
-  } @else if (current.status === 'FAILED') {
+  } @else if (current.report; as report) {
+    <app-report-view [report]="report" />
+  } @else {
+    <h1 class="target-title">{{ current.scenario ?? current.url }}</h1>
+    <p class="lede">
+      <app-status-badge [status]="current.status" />
+      <span style="margin-left: 0.5rem">
+        {{ current.throttling }} · {{ current.repeats }} repeats
+        @if (current.selector) {
+          · tapping <code>{{ current.selector }}</code>
+        }
+      </span>
+    </p>
     <div class="error-box">
       <strong>The measurement failed.</strong>
       <p class="mono">{{ current.error }}</p>
     </div>
-  } @else if (current.report; as report) {
-    <app-report-view [report]="report" />
   }
 }

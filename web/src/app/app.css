@@ -1,7 +1,14 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
 .skip-link {
   position: absolute;
   left: -9999px;
 }
+
 .skip-link:focus {
   left: 1rem;
   top: 1rem;
@@ -12,22 +19,18 @@
   border-radius: 6px;
 }
 
-.masthead {
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-
 .masthead .shell {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding-block: 0.75rem;
+  gap: 8px 24px;
+  padding-block: 20px;
 }
 
 .wordmark {
-  font-weight: 650;
-  font-size: 1.05rem;
+  font-weight: 800;
+  font-size: 20px;
   letter-spacing: -0.01em;
   color: var(--ink);
   text-decoration: none;
@@ -35,33 +38,40 @@
 
 .masthead nav {
   display: flex;
-  gap: 1rem;
+  gap: 4px;
 }
 
 .masthead nav a {
-  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 600;
   text-decoration: none;
-  padding-block: 0.25rem;
-  border-bottom: 2px solid transparent;
 }
 
 .masthead nav a:hover {
-  color: var(--ink);
+  text-decoration: underline;
 }
 
 .masthead nav a.current {
-  color: var(--ink);
-  border-bottom-color: var(--accent);
+  background: var(--surface);
 }
 
 main {
-  padding-block: 2rem 3rem;
-  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  padding-block: 16px 44px;
 }
 
 .site-footer {
-  border-top: 1px solid var(--line);
-  padding-block: 1.25rem;
-  color: var(--ink-muted);
+  padding-block: 0 32px;
   font-size: 0.875rem;
+}
+
+.site-footer p {
+  margin: 0;
 }

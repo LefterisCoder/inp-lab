@@ -1,81 +1,37 @@
-<section class="measuring card" aria-labelledby="measuring-heading">
-  <div class="head">
-    <div class="intro">
-      <h2 id="measuring-heading">{{ queued() ? 'Waiting for a worker' : 'Measuring now' }}</h2>
-      @if (queued()) {
-        <p>
-          The run is queued. Workers take one measurement at a time, so that the throttling
-          stays meaningful — this page updates itself when it starts.
-        </p>
-      } @else {
-        <p>
-          Chromium is replaying the interaction {{ run().repeats }} times under throttling,
-          after a discarded warm-up run. This usually takes under a minute.
-        </p>
-      }
-    </div>
+<div class="ring">
+  <svg viewBox="0 0 460 460" aria-hidden="true">
+    @for (piece of pieces(); track $index) {
+      <circle cx="230" cy="230" r="216" pathLength="360" class="piece" [class]="piece.state"
+              [attr.stroke-dasharray]="piece.dash" [attr.transform]="piece.turn" />
+    }
+  </svg>
+  <app-phone [tapping]="!queued()" />
+</div>
+
+<div class="now">
+  <h1>{{ headline() }}</h1>
+  <!-- Separate from the heading: a status inside it would leave the heading without a name. -->
+  <p role="status" class="sr-only">{{ headline() }}</p>
+  <p>
     @if (elapsed(); as time) {
-      <span class="elapsed">{{ time }} elapsed</span>
+      <strong>{{ time }}</strong> so far.
     }
-  </div>
-
-  <!-- The spinner moving down the list is invisible to a screen reader, so the current
-       step is announced here instead. -->
-  <p role="status" class="sr-only">{{ statusLine() }}</p>
-
-  <ol class="steps">
-    @for (step of steps(); track step.name; let last = $last) {
-      <li [class.is-waiting]="!step.done && !step.active">
-        <div class="rail" aria-hidden="true">
-          @if (step.done) {
-            <svg class="icon" width="22" height="22" viewBox="0 0 22 22">
-              <circle cx="11" cy="11" r="10" fill="var(--accent)" />
-              <path
-                d="M6.5 11.3l3 3 6-6.4"
-                fill="none"
-                stroke="var(--surface)"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round" />
-            </svg>
-          } @else if (step.active) {
-            <svg class="icon spinner" width="22" height="22" viewBox="0 0 22 22">
-              <circle cx="11" cy="11" r="9" fill="none" stroke="var(--line)" stroke-width="2.5" />
-              <path
-                d="M11 2a9 9 0 0 1 9 9"
-                fill="none"
-                stroke="var(--accent)"
-                stroke-width="2.5"
-                stroke-linecap="round" />
-            </svg>
-          } @else {
-            <svg class="icon" width="22" height="22" viewBox="0 0 22 22">
-              <circle cx="11" cy="11" r="9" fill="none" stroke="var(--line)" stroke-width="2" />
-            </svg>
-          }
-          @if (!last) {
-            <div class="line"></div>
-          }
-        </div>
-
-        <div class="body" [class.last]="last">
-          <span class="name">{{ step.name }}</span>
-          <span class="note">{{ step.note }}</span>
-
-          @if (step.showRepeats) {
-            <div class="repeats">
-              <div class="ticks" aria-hidden="true">
-                @for (tick of ticks(); track tick.index) {
-                  <div class="tick" [class.done]="tick.done" [class.active]="tick.active"></div>
-                }
-              </div>
-              <span class="count">{{ countLabel() }}</span>
-            </div>
-          }
-        </div>
-      </li>
+    @if (queued()) {
+      One test runs at a time. Yours starts by itself.
+    } @else {
+      This usually takes {{ slow() ? 'a few minutes' : 'under a minute' }}.
     }
-  </ol>
+  </p>
+</div>
 
-  <app-inp-facts />
-</section>
+<div class="quiet">
+  @if (caption(); as text) {
+    <p>{{ text }}</p>
+  }
+  <p class="target">
+    Testing {{ run().url ?? run().scenario }}@if (run().selector; as selector) {, tapping
+    <code>{{ selector }}</code>}
+  </p>
+</div>
+
+<app-inp-facts />

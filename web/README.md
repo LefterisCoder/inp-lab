@@ -60,10 +60,10 @@ early transition could be missed.
 
 ## While a run is measuring
 
-The loading screen is a checklist of what the worker is doing, and the step it is on comes
-from real progress events, never a timer. Until the first event arrives — the opening
-seconds, or a page loaded mid-run, since progress is live-only — it stays on the first
-step rather than claiming repeats are finished.
+The loading screen is a ring with one piece per tap, or one per element while a scan looks
+for the slowest. Which piece is lit comes from real progress events, never a timer. Until the
+first event arrives — the opening seconds, or a page loaded mid-run, since progress is
+live-only — the ring stays empty rather than claiming taps are finished.
 
 Underneath it rotates facts about INP. They are deliberately about the **field metric**,
 and each one sits above a line repeating that this run reports lab interaction latency

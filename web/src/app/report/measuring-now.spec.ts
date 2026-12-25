@@ -36,146 +36,98 @@ function render(value: Run): ComponentFixture<MeasuringNow> {
 const textOf = (fixture: ComponentFixture<MeasuringNow>) =>
   (fixture.nativeElement as HTMLElement).textContent ?? '';
 
-/** Which step shows the spinner, by name; null when none does. */
-function activeStepName(fixture: ComponentFixture<MeasuringNow>): string | null {
-  const items = [...fixture.nativeElement.querySelectorAll('.steps li')] as HTMLElement[];
-  const active = items.find((li) => li.querySelector('.spinner') !== null);
-  return active?.querySelector('.name')?.textContent?.trim() ?? null;
-}
+const headlineOf = (fixture: ComponentFixture<MeasuringNow>) =>
+  (fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent;
 
-function doneStepNames(fixture: ComponentFixture<MeasuringNow>): string[] {
-  return ([...fixture.nativeElement.querySelectorAll('.steps li')] as HTMLElement[])
-    .filter((li) => li.querySelector('path[stroke-linejoin]') !== null)
-    .map((li) => li.querySelector('.name')?.textContent?.trim() ?? '');
-}
+/** The ring as one letter per piece: d(one), a(ctive) or t(odo). */
+const ringOf = (fixture: ComponentFixture<MeasuringNow>) =>
+  [...(fixture.nativeElement as HTMLElement).querySelectorAll('.piece')]
+    .map((piece) => ['done', 'active', 'todo'].find((state) => piece.classList.contains(state))?.[0])
+    .join('');
+
+const measuring = (completed: number, total = 6, warmups = 1): RunProgress => ({
+  phase: 'measuring',
+  completed,
+  total,
+  warmups,
+});
 
 beforeEach(() => {
   TestBed.configureTestingModule({ imports: [MeasuringNow] });
 });
 
-describe('MeasuringNow checklist', () => {
-  it('lists every stage of a run', () => {
-    const names = ([...render(run('QUEUED')).nativeElement.querySelectorAll('.name')] as HTMLElement[])
-      .map((node) => node.textContent?.trim());
-    expect(names).toEqual([
-      'Open Chromium',
-      'Warm-up run',
-      'Replay the interaction',
-      'Build the report',
-    ]);
-  });
-
-  it('starts nothing while the run is still queued', () => {
+describe('MeasuringNow', () => {
+  it('fills nothing in while the run is queued', () => {
     const fixture = render(run('QUEUED'));
-    expect(activeStepName(fixture)).toBeNull();
-    expect(doneStepNames(fixture)).toEqual([]);
-    expect(textOf(fixture)).toContain('Waiting for a worker');
+    expect(headlineOf(fixture)).toBe('Waiting for a turn');
+    expect(ringOf(fixture)).toBe('tttttt');
   });
 
-  it('shows the first step while the worker has not reported progress yet', () => {
+  it('claims no tap before the worker has reported one', () => {
     const fixture = render(run('RUNNING'));
-    expect(activeStepName(fixture)).toBe('Open Chromium');
-    expect(doneStepNames(fixture)).toEqual([]);
-    // No repeat is claimed finished when we have not been told about any.
-    expect(textOf(fixture)).toContain('progress appears at the first repeat');
+    expect(headlineOf(fixture)).toBe('Opening the page');
+    expect(ringOf(fixture)).toBe('tttttt');
   });
 
-  it('moves to the warm-up once it begins', () => {
-    const fixture = render(run('RUNNING', { phase: 'measuring', completed: 0, total: 6, warmups: 1 }));
-    expect(activeStepName(fixture)).toBe('Warm-up run');
-    expect(doneStepNames(fixture)).toEqual(['Open Chromium']);
+  it('starts with the practice tap', () => {
+    const fixture = render(run('RUNNING', measuring(0)));
+    expect(headlineOf(fixture)).toBe('Practice tap');
+    expect(ringOf(fixture)).toBe('attttt');
   });
 
-  it('moves to the replay step and counts measured repeats, not passes', () => {
-    // completed = 3 means the warm-up plus two repeats are done.
-    const fixture = render(run('RUNNING', { phase: 'measuring', completed: 3, total: 6, warmups: 1 }));
-    expect(activeStepName(fixture)).toBe('Replay the interaction');
-    expect(doneStepNames(fixture)).toEqual(['Open Chromium', 'Warm-up run']);
-    expect(textOf(fixture)).toContain('Repeat 3 of 5');
+  it('does not count the practice tap in the number it shows', () => {
+    // completed = 3 means the practice tap plus two real ones are done.
+    const fixture = render(run('RUNNING', measuring(3)));
+    expect(headlineOf(fixture)).toBe('Tap 3 of 5');
+    expect(ringOf(fixture)).toBe('dddatt');
   });
 
-  it('fills one tick per finished repeat and marks the one in flight', () => {
-    const fixture = render(run('RUNNING', { phase: 'measuring', completed: 3, total: 6, warmups: 1 }));
-    const ticks = [...fixture.nativeElement.querySelectorAll('.tick')] as HTMLElement[];
-    expect(ticks).toHaveLength(5);
-    expect(ticks.filter((t) => t.classList.contains('done'))).toHaveLength(2);
-    expect(ticks.filter((t) => t.classList.contains('active'))).toHaveLength(1);
-    expect(ticks[2]?.classList.contains('active')).toBe(true);
+  it('says so once every tap is done', () => {
+    const fixture = render(run('RUNNING', measuring(6)));
+    expect(headlineOf(fixture)).toBe('Adding it up');
+    expect(ringOf(fixture)).toBe('dddddd');
   });
 
-  it('reaches the report step once every pass is done', () => {
-    const fixture = render(run('RUNNING', { phase: 'measuring', completed: 6, total: 6, warmups: 1 }));
-    expect(activeStepName(fixture)).toBe('Build the report');
-    expect(textOf(fixture)).toContain('5 of 5 done');
-    expect([...fixture.nativeElement.querySelectorAll('.tick.done')]).toHaveLength(5);
+  it('handles a run configured without a practice tap', () => {
+    const fixture = render(run('RUNNING', measuring(1, 3, 0), 3));
+    expect(headlineOf(fixture)).toBe('Tap 2 of 3');
+    expect(textOf(fixture)).not.toContain('practice');
   });
 
-  it('announces the current step to screen readers', () => {
-    const status = render(run('RUNNING', { phase: 'measuring', completed: 3, total: 6, warmups: 1 })).nativeElement
-      .querySelector('[role="status"]') as HTMLElement;
-    expect(status.textContent?.trim()).toBe('Repeat 3 of 5');
-    expect(status.classList.contains('sr-only')).toBe(true);
-  });
-
-  it('handles a run configured without a warm-up', () => {
-    const fixture = render(run('RUNNING', { phase: 'measuring', completed: 1, total: 3, warmups: 0 }, 3));
-    expect(activeStepName(fixture)).toBe('Replay the interaction');
-    expect(textOf(fixture)).toContain('Repeat 2 of 3');
-    expect([...fixture.nativeElement.querySelectorAll('.tick')]).toHaveLength(3);
-  });
-
-  it('adds a scan step when the run has to find the element itself', () => {
+  it('gives each element a piece while it looks for the slowest', () => {
     const fixture = render(
       run('RUNNING', { phase: 'scanning', completed: 1, total: 4, warmups: 0 }, 5, {
         url: 'https://example.com/',
-        selector: null,
       }),
     );
-    const names = ([...fixture.nativeElement.querySelectorAll('.name')] as HTMLElement[]).map(
-      (node) => node.textContent?.trim(),
-    );
-    expect(names).toEqual([
-      'Open Chromium',
-      'Scan the page',
-      'Warm-up run',
-      'Replay the interaction',
-      'Build the report',
-    ]);
-    expect(activeStepName(fixture)).toBe('Scan the page');
-    expect(textOf(fixture)).toContain('Scanning the page: 1 of 4 elements');
+    expect(headlineOf(fixture)).toBe('Checking 2 of 4');
+    expect(ringOf(fixture)).toBe('datt');
+    expect(textOf(fixture)).toContain('one element');
   });
 
-  it('has no scan step when an element was named', () => {
-    const fixture = render(
-      run('RUNNING', { phase: 'measuring', completed: 0, total: 6, warmups: 1 }, 5, {
-        url: 'https://example.com/',
-        selector: '#menu',
-      }),
-    );
-    const names = ([...fixture.nativeElement.querySelectorAll('.name')] as HTMLElement[]).map(
-      (node) => node.textContent?.trim(),
-    );
-    expect(names).not.toContain('Scan the page');
+  it('still has room for every piece at the most taps allowed', () => {
+    const piece = render(run('RUNNING', measuring(0, 26), 25)).nativeElement.querySelector('.piece');
+    expect(Number.parseFloat(piece.getAttribute('stroke-dasharray'))).toBeGreaterThan(0);
   });
 
-  it('still counts repeats correctly once a scanned run starts measuring', () => {
-    const fixture = render(
-      run('RUNNING', { phase: 'measuring', completed: 3, total: 6, warmups: 1 }, 5, {
-        url: 'https://example.com/',
-        selector: null,
-      }),
+  it('announces each step to screen readers', () => {
+    const status = render(run('RUNNING', measuring(3))).nativeElement.querySelector('[role=status]');
+    expect(status.textContent).toBe('Tap 3 of 5');
+  });
+
+  it('names what is being tested', () => {
+    const text = textOf(
+      render(run('RUNNING', null, 5, { url: 'https://example.com/', selector: '#menu' })),
     );
-    expect(activeStepName(fixture)).toBe('Replay the interaction');
-    expect(textOf(fixture)).toContain('Repeat 3 of 5');
+    expect(text).toContain('https://example.com/');
+    expect(text).toContain('#menu');
   });
 
   it('shows elapsed time counted from when the worker started', () => {
-    expect(textOf(render(run('RUNNING', { phase: 'measuring', completed: 1, total: 6, warmups: 1 })))).toMatch(
-      /0:0[5-9] elapsed/,
-    );
+    expect(textOf(render(run('RUNNING', measuring(1))))).toMatch(/0:0[5-9] so far/);
   });
 
   it('falls back to the queued time when nothing has started yet', () => {
-    expect(textOf(render(run('QUEUED')))).toMatch(/0:1[0-4] elapsed/);
+    expect(textOf(render(run('QUEUED')))).toMatch(/0:1[0-4] so far/);
   });
 });

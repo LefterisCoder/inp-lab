@@ -1,105 +1,134 @@
-<h1>Measure an interaction</h1>
-<p class="lede">
-  Pick a page and an interaction. It is replayed in Chromium under CPU and network
-  throttling, then reported with the scripts responsible and anything that moved on screen.
-</p>
-
 @if (catalog.isLoading()) {
-  <p class="card">Loading the available scenarios…</p>
+  <p>Loading…</p>
 } @else if (catalog.error()) {
   <div class="error-box">
     <strong>The API is not reachable.</strong>
     <p>Start the stack with <code>docker compose up -d</code> and reload this page.</p>
   </div>
 } @else if (catalog.value(); as options) {
-  <form class="card" (ngSubmit)="submit()">
-    <div class="field" role="radiogroup" aria-label="What to measure">
-      <span class="group-label">What to measure</span>
-      <div class="choice">
-        <button type="button" role="radio" [attr.aria-checked]="mode() === 'scenario'"
-                [class.selected]="mode() === 'scenario'" (click)="setMode('scenario')">
-          A sample page
-        </button>
-        <button type="button" role="radio" [attr.aria-checked]="mode() === 'url'"
-                [class.selected]="mode() === 'url'" (click)="setMode('url')">
-          Any public URL
-        </button>
-      </div>
+  <div class="progress">
+    <span>Step {{ step() }} of 3</span>
+    <div class="bars" aria-hidden="true">
+      @for (bar of [1, 2, 3]; track bar) {
+        <span [class.done]="bar <= step()"></span>
+      }
     </div>
+  </div>
 
-    @if (mode() === 'scenario') {
-      <div class="field">
-        <label for="scenario">Page and interaction</label>
-        <select id="scenario" name="scenario" [ngModel]="chosenScenario()"
-                (ngModelChange)="scenario.set($event)">
-          @for (option of options.scenarios; track option.name) {
-            <option [value]="option.name">{{ option.title }}</option>
+  <form class="guided" (ngSubmit)="next()">
+    <div class="question">
+      <h1 #question tabindex="-1">{{ heading() }}</h1>
+
+      @switch (step()) {
+        @case (1) {
+          <div class="field">
+            <label for="url">Page address</label>
+            <input id="url" name="url" type="url" inputmode="url" autocomplete="url"
+                   placeholder="https://" aria-describedby="url-hint"
+                   [ngModel]="url()" (ngModelChange)="edit(url, $event)" />
+            <span class="hint" id="url-hint">It needs to be public, so not on a private network.</span>
+          </div>
+        }
+        @case (2) {
+          <div class="tiles" role="radiogroup" aria-label="What should we tap?">
+            <label class="tile" [class.on]="scan()">
+              <input type="radio" name="element" [checked]="scan()" (change)="edit(scan, true)" />
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="scan() ? icons.check : icons.search" />
+              </svg>
+              Find the slowest for me
+            </label>
+            <label class="tile" [class.on]="!scan()">
+              <input type="radio" name="element" [checked]="!scan()" (change)="edit(scan, false)" />
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="scan() ? icons.pencil : icons.check" />
+              </svg>
+              Something specific
+            </label>
+          </div>
+          @if (scan()) {
+            <p class="hint">
+              We tap the buttons and controls we find, then test the slowest one properly. Links
+              to other pages are skipped. A page behind a bot check or cookie dialog may fail.
+            </p>
+          } @else {
+            <div class="field selector">
+              <label for="selector">CSS selector</label>
+              <input id="selector" name="selector" type="text" class="mono" spellcheck="false"
+                     autocapitalize="off" placeholder="#menu-toggle" aria-describedby="selector-hint"
+                     [ngModel]="selector()" (ngModelChange)="edit(selector, $event)" />
+              <span class="hint" id="selector-hint">
+                Right-click it on your page and choose Inspect to find this.
+              </span>
+            </div>
           }
-        </select>
-        @if (expectationFor(chosenScenario()); as expectation) {
-          <p class="hint">{{ expectation }}</p>
+        }
+        @case (3) {
+          <p class="summary">
+            @if (sample()) {
+              We'll tap <strong>the menu on our sample page</strong> and time how long the page
+              takes to react.
+            } @else if (scan()) {
+              We'll find <strong>the slowest element</strong> and time how long the page takes to
+              react.
+            } @else {
+              We'll tap <strong>{{ selector().trim() }}</strong> and time how long the page takes
+              to react.
+            }
+          </p>
+          <div class="two">
+            @if (sample()) {
+              <div class="field wide">
+                <label for="scenario">Sample page</label>
+                <select id="scenario" name="scenario" aria-describedby="scenario-hint"
+                        [ngModel]="chosenScenario()" (ngModelChange)="edit(scenario, $event)">
+                  @for (option of options.scenarios; track option.name) {
+                    <option [value]="option.name">{{ option.title }}</option>
+                  }
+                </select>
+                <span class="hint" id="scenario-hint">{{ expectationFor(chosenScenario()) }}</span>
+              </div>
+            }
+            <div class="field">
+              <label for="throttling">Phone and connection</label>
+              <select id="throttling" name="throttling" aria-describedby="throttling-hint"
+                      [ngModel]="chosenThrottling()" (ngModelChange)="edit(throttling, $event)">
+                @for (option of options.throttling; track option.name) {
+                  <option [value]="option.name">{{ throttlingLabel(option.name) }}</option>
+                }
+              </select>
+              <span class="hint" id="throttling-hint">
+                {{ options.throttling.find(t => t.name === chosenThrottling())?.description }}
+              </span>
+            </div>
+            <div class="field">
+              <span class="label">How many taps?</span>
+              <div class="stepper" role="group" aria-label="Number of taps">
+                <button type="button" aria-label="Fewer taps" (click)="changeTaps(-1)">−</button>
+                <output aria-live="polite">{{ repeats() }}</output>
+                <button type="button" aria-label="More taps" (click)="changeTaps(1)">+</button>
+              </div>
+              <span class="hint">You get the middle result.</span>
+            </div>
+          </div>
+        }
+      }
+
+      <div class="actions">
+        @if (step() > 1) {
+          <button type="button" class="quiet" (click)="back()">Back</button>
+        }
+        <button type="submit" [disabled]="submitting()">
+          {{ step() < 3 ? 'Next' : submitting() ? 'Starting…' : 'Start the test' }}
+        </button>
+        @if (step() === 1) {
+          <button type="button" class="quiet" (click)="trySample()">Try a sample page</button>
         }
       </div>
-    } @else {
-      <div class="field">
-        <label for="url">Page address</label>
-        <input id="url" name="url" type="url" inputmode="url" placeholder="https://example.com/pricing"
-               [ngModel]="url()" (ngModelChange)="url.set($event)" />
-        <p class="hint">
-          Must be a public http or https address. Addresses on private networks are refused,
-          including after a redirect.
-        </p>
-      </div>
 
-      <div class="field">
-        <label for="selector">Element to tap <span class="optional">optional</span></label>
-        <input id="selector" name="selector" type="text" placeholder="Leave blank to scan the page"
-               [ngModel]="selector()" (ngModelChange)="selector.set($event)" />
-        <p class="hint">
-          Leave this blank and the run taps every interactive element once, then measures
-          the slowest one properly — so the report tells you which element is the problem.
-          Give a CSS selector instead if you already know what you want timed.
-        </p>
-      </div>
-    }
-
-    <div class="field">
-      <label for="throttling">Throttling</label>
-      <select id="throttling" name="throttling" [ngModel]="chosenThrottling()"
-              (ngModelChange)="throttling.set($event)">
-        @for (option of options.throttling; track option.name) {
-          <option [value]="option.name">{{ option.name }}</option>
-        }
-      </select>
-      <p class="hint">
-        {{ options.throttling.find(t => t.name === chosenThrottling())?.description }}
-      </p>
+      <p class="problem" role="alert">{{ problem() }}</p>
     </div>
 
-    <div class="field">
-      <label for="repeats">Repeats</label>
-      <input id="repeats" name="repeats" type="number" min="1" max="25"
-             [ngModel]="repeats()" (ngModelChange)="repeats.set(+$event)" />
-      <p class="hint">
-        Each repeat runs on a fresh browser context, one at a time. The report gives the
-        median, after one discarded warm-up run.
-      </p>
-    </div>
-
-    <button type="submit" [disabled]="!canSubmit()">
-      {{ submitting() ? 'Queueing…' : 'Measure it' }}
-    </button>
-
-    @if (submitError(); as message) {
-      <p class="submit-error" role="alert">{{ message }}</p>
-    }
+    <app-phone />
   </form>
-
-  @if (mode() === 'url') {
-    <p class="hint footnote">
-      Scanning skips links that lead to another page: tapping one measures a page load
-      rather than an interaction. Pages behind a bot wall or a consent dialog will fail
-      rather than return a number that means nothing.
-    </p>
-  }
 }

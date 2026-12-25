@@ -1,0 +1,112 @@
+.headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.headline .value {
+  font-size: 2.6rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.shift-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.note {
+  color: var(--ink-muted);
+  font-size: 0.925rem;
+}
+
+details {
+  margin-top: 1rem;
+}
+
+details section {
+  margin-top: 2rem;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+
+.env {
+  margin: 0.75rem 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  font-size: 0.9rem;
+}
+
+.env dt {
+  color: var(--ink-muted);
+}
+
+.env dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The element the repeats actually ran against. */
+.chosen-row {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.chosen-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.route-tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.spa-note {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface-sunken);
+}
+
+.spa-note h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.spa-note p {
+  margin: 0 0 0.5rem;
+  color: var(--ink-muted);
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+.spa-note p:last-child {
+  margin-bottom: 0;
+}
+
+.shot-cell img {
+  display: block;
+  width: 9rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

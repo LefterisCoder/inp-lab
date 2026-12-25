@@ -1,0 +1,25 @@
+<div class="phone" [class.tapping]="tapping()">
+  <div class="phone-bar">
+    <span class="key menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></span>
+    <span class="line"></span>
+    <span class="key">
+      <svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4" /></svg>
+    </span>
+  </div>
+  <div class="photo">
+    <svg viewBox="0 0 110 110">
+      <path d="M30 38h50l8 58H22z" fill="#ff8364" />
+      <path d="M41 46V32a14 14 0 0 1 28 0v14" fill="none" stroke="#07363c" stroke-width="5"
+            stroke-linecap="round" />
+    </svg>
+  </div>
+  <span class="line long"></span>
+  <span class="key size">Choose size</span>
+  <span class="key basket">Add to basket</span>
+
+  @if (tapping()) {
+    <div class="drawer"><span></span><span></span><span></span><span></span></div>
+    <div class="ripple"></div>
+    <div class="finger"></div>
+  }
+</div>

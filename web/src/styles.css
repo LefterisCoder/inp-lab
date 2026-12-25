@@ -1,56 +1,52 @@
-:root {
-  --surface: #ffffff;
-  --surface-sunken: #f6f7f9;
-  --ink: #16181d;
-  --ink-muted: #5c6370;
-  --line: #d9dce2;
-  --accent: #1f5fd0;
-  --good: #126c3c;
-  --warn: #8a5a00;
-  --bad: #ab2222;
-  --radius: 10px;
+/* Latin only; anything else falls back to the system font. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/plus-jakarta-sans-latin.woff2') format('woff2');
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #15171b;
-    --surface-sunken: #1d2026;
-    --ink: #eceef2;
-    --ink-muted: #a2a9b6;
-    --line: #333841;
-    --accent: #7aa7f5;
-    --good: #5fcf92;
-    --warn: #e0b256;
-    --bad: #f08a8a;
-  }
+/* One palette, light in both colour schemes. */
+:root {
+  --page: #d9f3ee;
+  --surface: #ffffff;
+  --surface-sunken: #e7f0ef;
+  --ink: #07363c;
+  --ink-muted: #315458;
+  --line: #c3d8d6;
+  --accent: #0a7f86;
+  --good: #126c3c;
+  --warn: #8a5a00;
+  --bad: #9c2410;
+  --radius: 24px;
+
+  color-scheme: light;
 }
 
 * {
   box-sizing: border-box;
 }
 
-html {
-  color-scheme: light dark;
-}
-
 body {
   margin: 0;
-  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.5 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
   color: var(--ink);
-  background: var(--surface-sunken);
+  background: var(--page);
 }
 
 .shell {
-  max-width: 68rem;
+  width: 100%;
+  max-width: 1200px;
   margin-inline: auto;
-  padding-inline: 1.25rem;
+  padding-inline: 24px;
 }
 
 h1 {
-  font-size: 1.6rem;
-  line-height: 1.25;
   margin: 0 0 0.5rem;
-  letter-spacing: -0.015em;
+  font-size: clamp(32px, 4vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
 }
 
 h2 {
@@ -75,44 +71,10 @@ h2 {
   margin-top: 1rem;
 }
 
-label {
-  display: block;
-  font-weight: 550;
-  margin-bottom: 0.3rem;
-}
-
-.field {
-  margin-bottom: 1.1rem;
-}
-
-.field .hint {
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-  margin: 0.3rem 0 0;
-}
-
-select,
-input[type="number"] {
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0.6rem 0.7rem;
-  min-height: 44px;
-  width: 100%;
-  max-width: 28rem;
-}
-
 button {
-  font: inherit;
-  font-weight: 550;
   min-height: 44px;
-  padding: 0.6rem 1.1rem;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: var(--accent);
-  color: #fff;
+  border: 0;
+  font: inherit;
   cursor: pointer;
 }
 
@@ -121,14 +83,13 @@ button:disabled {
   cursor: progress;
 }
 
-@media (prefers-color-scheme: dark) {
-  button {
-    color: #0d1117;
-  }
-}
-
 a {
   color: var(--accent);
+}
+
+a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
 }
 
 table {
@@ -186,57 +147,6 @@ code,
   border: 0;
 }
 
-/* ---- the measure form ---- */
-
-.group-label {
-  display: block;
-  font-weight: 550;
-  margin-bottom: 0.3rem;
-}
-
-.choice {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.choice button {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  font-weight: 500;
-}
-
-.choice button.selected {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-  font-weight: 600;
-}
-
-input[type="url"],
-input[type="text"] {
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0.6rem 0.7rem;
-  min-height: 44px;
-  width: 100%;
-  max-width: 34rem;
-}
-
-.submit-error {
-  margin: 0.75rem 0 0;
-  color: var(--bad);
-  max-width: 60ch;
-}
-
-.footnote {
-  margin-top: 1rem;
-  max-width: 62ch;
-}
-
 /* A URL target can be long; let it wrap rather than stretch the table. */
 .target-title {
   overflow-wrap: anywhere;
@@ -245,10 +155,4 @@ input[type="text"] {
 .target-cell {
   max-width: 28rem;
   overflow-wrap: anywhere;
-}
-
-.optional {
-  font-weight: 400;
-  font-size: 0.8125rem;
-  color: var(--ink-muted);
 }

@@ -63,6 +63,8 @@ export interface ElementResult {
   skipped: string | null;
   routeChangedTo: string | null;
   chosen: boolean;
+  /** A JPEG data URI of this element, ringed in its page. Null when the tap failed. */
+  screenshot?: string | null;
 }
 
 export interface Report {
@@ -95,6 +97,8 @@ export interface Report {
   };
   /** Present only for a scanned run, slowest first. */
   elements?: ElementResult[];
+  /** A JPEG data URI of the measured element, ringed in its page. Null when not taken. */
+  elementScreenshot?: string | null;
 }
 
 /** Live-only: pushed over SSE while a run is measuring, never stored. */

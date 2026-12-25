@@ -1,256 +1,159 @@
-<section class="card">
-  <h2>Lab interaction latency</h2>
-
-  @if (report().target.scanned) {
-    <p class="found-on">
-      Found on <code>{{ measuredAt().page }}</code>, tapping
-      <code>{{ report().target.interaction.replace('tap ', '') }}</code>
-      @if (measuredAt().routedTo; as routedTo) {
-        — which routes to <code>{{ routedTo }}</code> without reloading the page.
-      }
-    </p>
-  }
-
-  @if (summary().latencyMs; as latency) {
-    <p class="headline">
-      <span class="value">{{ latency.median | number: '1.0-1' }}</span>
-      <span class="unit">ms median over {{ summary().repeats }} runs</span>
-    </p>
-    <p class="spread">
-      min {{ latency.min | number: '1.0-1' }} · p75 {{ latency.p75 | number: '1.0-1' }} ·
-      max {{ latency.max | number: '1.0-1' }} ms
-    </p>
-  } @else {
-    <p class="headline"><span class="value">&lt; {{ threshold() }}</span><span class="unit">ms</span></p>
-    <p class="spread">
-      Every run stayed under the {{ threshold() }} ms threshold, the lowest Chromium will
-      report an interaction at. The interaction is fast enough to be unmeasurable here.
-    </p>
-  }
-
-  @if (summary().runsBelowThreshold > 0 && summary().latencyMs) {
-    <p class="spread">
-      {{ summary().runsBelowThreshold }} of {{ summary().repeats }} runs were below the
-      {{ threshold() }} ms threshold and are excluded from the median.
-    </p>
-  }
-
-  @if (phases(); as breakdown) {
-    <dl class="phases">
-      <li>
-        <dt>Input delay</dt>
-        <dd>{{ breakdown.inputDelayMs | number: '1.0-1' }} ms</dd>
-      </li>
-      <li>
-        <dt>Processing</dt>
-        <dd>{{ breakdown.processingMs | number: '1.0-1' }} ms</dd>
-      </li>
-      <li>
-        <dt>Presentation</dt>
-        <dd>{{ breakdown.presentationMs | number: '1.0-1' }} ms</dd>
-      </li>
-    </dl>
-    <p class="note">
-      The wait before the handler ran, the handler itself, then the wait for the next frame
-      on screen. From the first measured run.
-    </p>
-  }
-</section>
-
-@if (report().elements; as elements) {
-  <section class="card">
-    <h2>What the scan tried</h2>
-    <p class="note">
-      Nothing was named in advance. Each interactive element was tapped once, and the
-      slowest was then measured properly — that is where the numbers above come from.
-      Links that lead to another page are skipped, because tapping one times a page load
-      rather than an interaction.
-    </p>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Element</th>
-            <th scope="col">Selector</th>
-            <th scope="col" class="num">One tap</th>
-            <th scope="col" class="num">Shift</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (element of elements; track element.selector) {
-            <tr [class.chosen-row]="element.chosen">
-              <td>
-                {{ element.label }}
-                @if (element.chosen) {
-                  <span class="chosen-tag">measured</span>
-                }
-              </td>
-              <td class="mono">
-                {{ element.selector }}
-                @if (element.routeChangedTo; as routedTo) {
-                  <span class="route-tag">→ {{ routedTo }}</span>
-                }
-              </td>
-              <td class="num">
-                @if (element.skipped) {
-                  <span class="note">{{ element.skipped }}</span>
-                } @else if (element.latencyMs === null) {
-                  below {{ threshold() }} ms
-                } @else {
-                  {{ element.latencyMs | number: '1.0-1' }} ms
-                }
-              </td>
-              <td class="num">
-                {{ element.skipped ? '—' : (element.shiftAfterInteraction | number: '1.0-4') }}
-              </td>
-            </tr>
+<div class="results">
+  <section class="verdict" aria-labelledby="verdict">
+    <div class="dial">
+      <svg viewBox="0 0 460 460" aria-hidden="true">
+        <circle cx="230" cy="230" r="200" pathLength="360" stroke="#7fb5b1"
+                stroke-dasharray="86 274" transform="rotate(-88 230 230)" />
+        <circle cx="230" cy="230" r="200" pathLength="360" stroke="#ffd9a8"
+                stroke-dasharray="131 229" transform="rotate(2 230 230)" />
+        <circle cx="230" cy="230" r="200" pathLength="360" stroke="#ff8364"
+                stroke-dasharray="131 229" transform="rotate(137 230 230)" />
+        <circle class="marker" cx="230" cy="30" r="20" [attr.transform]="marker()" />
+      </svg>
+      <p>
+        <span class="value">
+          @if (median(); as value) {
+            {{ value | number: '1.0-0' }}
+          } @else {
+            &lt;&nbsp;{{ threshold() }}
           }
-        </tbody>
-      </table>
-    </div>
-    <p class="note">
-      A single tap each is noisy, so it only decides which element to look at. The median
-      and the script attribution come from the repeats that followed.
-    </p>
-
-    @if (hasRouteChange()) {
-      <div class="spa-note">
-        <h3>This page routes in the browser</h3>
-        <p>
-          At least one tap changed the route without reloading the document, so this is a
-          single-page app. That matters for what the real metrics will say.
-        </p>
-        <p>
-          In the field, <strong>INP and CLS do not reset on a route change</strong>. The
-          document never unloads, so interactions and layout shifts on
-          <code>{{ measuredAt().routedTo ?? 'a later route' }}</code> keep counting toward
-          the page a visitor first landed on. One slow route can therefore define the score
-          of an address a visitor never had trouble with.
-        </p>
-        <p>
-          This run measures a single route in isolation, which is what makes the blame
-          above attributable. It is not what a whole visit accumulates: to see that, measure
-          each route in turn.
-        </p>
-      </div>
-    }
-  </section>
-}
-
-<section class="card">
-  <h2>Scripts responsible</h2>
-  @if (summary().topScripts.length === 0) {
-    <p class="note">
-      No script was blamed. Chromium only attributes work in animation frames longer than
-      50 ms, so a fast interaction legitimately names nothing — that is a good sign here,
-      not missing data.
-    </p>
-  } @else {
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col" class="num">Time</th>
-            <th scope="col">Function</th>
-            <th scope="col">Source</th>
-            <th scope="col">Invoked by</th>
-            <th scope="col" class="num">Forced layout</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (script of summary().topScripts; track script.sourceURL + script.functionName) {
-            <tr>
-              <td class="num">{{ script.durationMs | number: '1.0-1' }} ms</td>
-              <td class="mono">{{ script.functionName || '(anonymous)' }}</td>
-              <td class="mono">{{ shortSource(script.sourceURL) }}</td>
-              <td class="mono">{{ script.invoker }}</td>
-              <td class="num">
-                {{ script.forcedStyleAndLayoutMs > 0
-                    ? (script.forcedStyleAndLayoutMs | number: '1.0-1') + ' ms' : '—' }}
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  }
-</section>
-
-<section class="card">
-  <h2>Layout shift</h2>
-  <div class="shift-grid">
-    <div>
-      <dt class="note">Cumulative Layout Shift</dt>
-      <p class="headline"><span class="value">{{ summary().clsOfficial.median | number: '1.0-4' }}</span></p>
-      <p class="note">As the metric counts it: shifts within 500 ms of input excluded.</p>
-    </div>
-    <div>
-      <dt class="note">Shift caused by the interaction</dt>
-      <p class="headline">
-        <span class="value">{{ summary().shiftAfterInteraction.median | number: '1.0-4' }}</span>
+          <span class="unit">ms</span>
+        </span>
+        <span class="quiet">{{ countLabel() }}</span>
       </p>
-      <p class="note">Everything that moved after the tap, including what CLS excludes.</p>
     </div>
-  </div>
 
-  @if (shiftExcluded()) {
-    <p class="note" style="margin-top: 1rem">
-      <strong>These disagree on purpose.</strong> The interaction pushed content down, but
-      the browser marked that shift as caused by recent input, so it scores zero CLS. That
-      is correct for the metric and useless for diagnosis, which is why both are shown.
-    </p>
-  }
-</section>
-
-<section class="card">
-  <h2>Each run</h2>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th scope="col" class="num">Run</th>
-          <th scope="col" class="num">Latency</th>
-          <th scope="col">Event</th>
-          <th scope="col" class="num">CLS</th>
-          <th scope="col" class="num">Shift after tap</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (run of report().runs; track run.index) {
-          <tr>
-            <td class="num">{{ run.index }}</td>
-            <td class="num">
-              {{ run.latencyMs !== null
-                  ? (run.latencyMs | number: '1.0-1') + ' ms'
-                  : 'below ' + threshold() + ' ms' }}
-            </td>
-            <td class="mono">{{ run.eventName ?? '—' }}</td>
-            <td class="num">{{ run.clsOfficial | number: '1.0-4' }}</td>
-            <td class="num">{{ run.shiftAfterInteraction | number: '1.0-4' }}</td>
-          </tr>
+    <div class="headline">
+      <span class="tag">Lab interaction latency</span>
+      <h1 id="verdict">{{ headline() }}</h1>
+      <p class="quiet where">
+        {{ page() }} · {{ throttling() }}
+        @if (report().target.routeChangedTo; as routedTo) {
+          <br />The tap opened <code>{{ routedTo }}</code> without reloading the page.
         }
-      </tbody>
-    </table>
-  </div>
+      </p>
+    </div>
 
-  <details>
-    <summary>How it was measured</summary>
-    <dl class="env">
-      <dt>Interaction</dt>
-      <dd>{{ report().target.interaction }} on “{{ report().target.title }}”</dd>
-      <dt>Throttling</dt>
-      <dd>CPU {{ report().throttling.cpuRate }}×, {{ networkLabel() }}</dd>
-      <dt>Chromium</dt>
-      <dd>{{ report().environment['chromiumVersion'] }} (sandbox on)</dd>
-      <dt>Platform</dt>
-      <dd>
-        {{ report().environment['platform'] }}/{{ report().environment['arch'] }},
-        {{ report().environment['cpuCount'] }} CPUs,
-        {{ report().environment['inContainer'] ? 'in a container' : 'on the host' }}
-      </dd>
-      <dt>Report</dt>
-      <dd>version {{ report().reportVersion }}, generated {{ report().generatedAt }}</dd>
-    </dl>
-    <p class="note">{{ report().metric.note }}</p>
-  </details>
-</section>
+    @if (report().elementScreenshot; as screenshot) {
+      <img class="element-shot" [src]="screenshot" alt="The element we tapped, outlined in its page" />
+    }
+
+    <ul class="legend">
+      <li><span class="swatch" style="background: #7fb5b1"></span><strong>Quick</strong> up to 200 ms</li>
+      <li><span class="swatch" style="background: #ffd9a8"></span><strong>Could be better</strong> up to 500 ms</li>
+      <li><span class="swatch" style="background: #ff8364"></span><strong>Slow</strong> over 500 ms</li>
+    </ul>
+
+    <p class="quiet small">
+      Every tap: {{ taps() }}.
+      @if (median() !== null && summary().runsBelowThreshold > 0) {
+        The ones under {{ threshold() }} ms are too quick to measure, so they are left out of the
+        middle.
+      }
+      The limits come from Google's INP guidance, and a lab test is only a guide to them.
+    </p>
+  </section>
+
+  <section class="findings" aria-labelledby="finding">
+    <ol class="pills" aria-label="What we found">
+      @for (title of titles(); track $index) {
+        <li>
+          <button type="button" [class.on]="$index === step()" [class.seen]="$index < step()"
+                  [attr.aria-current]="$index === step() ? 'step' : null" (click)="goTo($index)">
+            <span aria-hidden="true">{{ $index + 1 }}</span>{{ title }}
+          </button>
+        </li>
+      }
+    </ol>
+
+    <h2 #finding id="finding" tabindex="-1">{{ titles()[step()] }}</h2>
+
+    <div class="finding">
+      @switch (step()) {
+        @case (0) {
+          @if (phases(); as parts) {
+            <p>{{ biggestPart() }}</p>
+            <div class="bar" aria-hidden="true">
+              @for (part of parts; track part.name) {
+                <span [style.background]="part.color" [style.flex-grow]="part.ms"></span>
+              }
+            </div>
+            <ul class="parts">
+              @for (part of parts; track part.name) {
+                <li>
+                  <span class="swatch" [style.background]="part.color"></span>
+                  <span>{{ part.name }}</span>
+                  <strong>{{ part.ms | number: '1.0-0' }} ms</strong>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p>
+              Every tap finished in under {{ threshold() }} ms. That is too quick for the browser to
+              time, so there is nothing to break down.
+            </p>
+          }
+        }
+        @case (1) {
+          @if (scripts().length > 0) {
+            <p>
+              @if (scripts().length === 1) {
+                This is the only code that held the page up for long after the tap.
+              } @else {
+                This code held the page up the longest after the tap. The slowest is first.
+              }
+            </p>
+            <ul class="scripts">
+              @for (script of scripts(); track $index) {
+                <li>
+                  <span class="file mono">{{ fileOf(script.sourceURL) }}</span>
+                  <strong>{{ script.durationMs | number: '1.0-0' }} ms</strong>
+                  <span class="by mono">{{ script.functionName || script.invoker }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p>
+              No script was blamed. The browser only names code that holds the page up for more
+              than 50 ms, so this usually means there is nothing to fix here.
+            </p>
+          }
+        }
+        @case (2) {
+          @if (moved()) {
+            <div class="jump" aria-hidden="true">
+              <span class="before"></span>
+              <svg viewBox="0 0 40 52"><path d="M20 4v40M7 32l13 13 13-13" /></svg>
+              <span class="after"></span>
+            </div>
+            <p>
+              Part of the page moved after the tap.
+              @if (hiddenFromCls()) {
+                Layout shift scores (CLS) skip movement right after a tap, so they do not show this.
+              } @else {
+                Some of the movement on this page counts towards its layout shift score (CLS).
+              }
+            </p>
+          } @else {
+            <p>Nothing on the page jumped around after the tap.</p>
+          }
+        }
+      }
+    </div>
+
+    <div class="actions">
+      @if (step() > 0) {
+        <button type="button" class="back" (click)="goTo(step() - 1)">Back</button>
+      }
+      @if (step() < 2) {
+        <button type="button" class="next" (click)="goTo(step() + 1)">
+          Next: {{ titles()[step() + 1] }}
+        </button>
+      } @else {
+        <a class="next" routerLink="/">Test another tap</a>
+      }
+    </div>
+  </section>
+</div>
+
+<app-report-details [report]="report()" />
