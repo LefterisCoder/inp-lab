@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assertLandedWhereExpected, measureScenario } from '../src/measure.ts';
 import { median } from '../src/stats.ts';
@@ -13,8 +15,10 @@ let server: FixtureServer;
  * injected and private addresses are permitted, which is the only way to exercise the URL
  * path without depending on a real site being up.
  */
-async function pretendPublic(path: string): Promise<AllowedTarget> {
-  const port = new URL(server.origin).port;
+async function pretendPublic(
+  path: string,
+  port: string | number = new URL(server.origin).port,
+): Promise<AllowedTarget> {
   const result = await checkUrl(`http://target.test:${port}${path}`, {
     resolve: async () => [{ address: '127.0.0.1', family: 4 }],
     allowPrivateAddresses: true,
@@ -107,6 +111,25 @@ describe('scanning a page instead of naming an element', () => {
     expect(outcome.elements?.[0]?.selector).toBe('#expensive');
     expect(outcome.elements?.[0]?.chosen).toBe(true);
     expect(median(outcome.runs.map((run) => run.latencyMs ?? 16))).toBeGreaterThan(100);
+  }, 180_000);
+
+  it('photographs every element it tried, and the one it measured', async () => {
+    const validated = await pretendPublic('/mixed-page/');
+    const outcome = await measureScenario({
+      target: urlTarget(validated, null),
+      throttling: findThrottling('none'),
+      origin: server.origin,
+      repeats: 1,
+      warmups: 0,
+    });
+
+    const isJpeg = (value: string | null | undefined) =>
+      value?.startsWith('data:image/jpeg;base64,') === true;
+
+    expect(isJpeg(outcome.elementScreenshot)).toBe(true);
+    const tapped = outcome.elements?.filter((element) => element.skipped === null) ?? [];
+    expect(tapped.length).toBeGreaterThan(1);
+    expect(tapped.every((element) => isJpeg(element.screenshot))).toBe(true);
   }, 180_000);
 
   it('reports every element it tried, with a readable label', async () => {
@@ -223,4 +246,63 @@ describe('a single-page app', () => {
 
     expect(outcome.elements?.some((element) => element.selector === '#offsite')).toBe(false);
   }, 180_000);
+});
+
+describe('a page whose taps do not always land the same way', () => {
+  /** Serves a page that can change from one load to the next, which a fixture cannot. */
+  async function scanPage(html: (load: number) => string) {
+    let loads = 0;
+    const site = createServer((request, response) => {
+      response.setHeader('content-type', 'text/html');
+      response.end(request.url === '/' ? html(++loads) : '<h1>Elsewhere</h1>');
+    });
+    await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready));
+    try {
+      const { port } = site.address() as AddressInfo;
+      return await measureScenario({
+        target: urlTarget(await pretendPublic('/', port), null),
+        throttling: findThrottling('none'),
+        origin: server.origin,
+        repeats: 2,
+        warmups: 0,
+      });
+    } finally {
+      site.close();
+    }
+  }
+
+  it('repeats a tap that loaded another page only once', async () => {
+    // Load 1 is the discovery and load 2 the probe; the first repeat is the unlucky one.
+    const outcome = await scanPage(
+      (load) => `<button id="slow">Slow</button><script>
+        document.querySelector('#slow').onclick = () => {
+          if (${load} === 3) { location.href = '/next'; return; }
+          const until = performance.now() + 200;
+          while (performance.now() < until);
+        };
+      </script>`,
+    );
+
+    expect(outcome.measuredSelector).toBe('#slow');
+    expect(outcome.runs).toHaveLength(2);
+  }, 60_000);
+
+  it('measures the next slowest when the slowest fails a repeat', async () => {
+    // Loads 1 to 3 are the discovery and one probe each. After that the slow one leaves.
+    const outcome = await scanPage(
+      (load) => `<button id="slow">Slow</button><button id="quick">Quick</button><script>
+        document.querySelector('#slow').onclick = () => {
+          if (${load} > 3) { location.href = '/next'; return; }
+          const until = performance.now() + 200;
+          while (performance.now() < until);
+        };
+      </script>`,
+    );
+
+    expect(outcome.measuredSelector).toBe('#quick');
+    expect(outcome.runs).toHaveLength(2);
+    const slow = outcome.elements?.find((element) => element.selector === '#slow');
+    expect(slow?.skipped).toBe('tapping it loaded another page');
+    expect(slow?.chosen).toBe(false);
+  }, 60_000);
 });

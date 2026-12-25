@@ -180,6 +180,11 @@ Given a URL with no selector, the run works out for itself what is worth tapping
    attribution describe the element that actually hurts.
 
 The report lists every element it tried, slowest first, with the one it settled on marked.
+Each carries a picture of itself, outlined in its page just before the tap.
+
+A server-rendered app's links load a page until its scripts take over, so a tap that comes
+too early can leave a page that would normally route in the browser. A repeat that does is
+tried again twice; if it still leaves, the next slowest element is measured instead.
 
 **Links to another site are skipped**, because tapping one times a page load rather than
 an interaction. Same-origin links are kept and tried, capped at five so a content site's

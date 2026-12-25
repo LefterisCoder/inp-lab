@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { attributeScripts, longestInteraction } from './attribution.ts';
 import { cumulativeLayoutShift, shiftAfterInteraction } from './cls.ts';
 import { installCollectors } from './collect.ts';
@@ -25,6 +25,8 @@ const INTERACTION_TIMEOUT_MS = 15_000;
 // A probe is one of many, so an element that will not take a tap should give up quickly
 // rather than holding the whole scan up.
 const PROBE_INTERACTION_TIMEOUT_MS = 5_000;
+// How often to repeat a pass whose tap loaded another page before believing it.
+const MAX_RELOAD_RETRIES = 2;
 
 export interface MeasureOptions {
   readonly target: Target;
@@ -60,7 +62,12 @@ export interface MeasureOutcome {
   readonly elements?: ElementResult[];
   /** The element the repeats were run against. */
   readonly measuredSelector?: string;
+  /** A JPEG data URI of the measured element in its page, taken just before the tap. */
+  readonly elementScreenshot?: string | null;
 }
+
+/** How much of the page around the element to keep, so it can be recognised in place. */
+const SCREENSHOT_PADDING_PX = 40;
 
 /**
  * Chromium's own sandbox stays on. Playwright silently disables the sandbox when this
@@ -80,10 +87,7 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
     }
     const selector = targetSelector(options.target);
     if (selector === null) throw new Error('no element to interact with');
-    return {
-      runs: await measurePasses(browser, options, selector),
-      chromiumVersion: browser.version(),
-    };
+    return { ...(await measurePasses(browser, options, selector)), chromiumVersion: browser.version() };
   } finally {
     await browser.close();
   }
@@ -121,21 +125,27 @@ async function scanThenMeasure(browser: Browser, options: MeasureOptions): Promi
     warmups: 0,
   });
 
-  const slowest = pickSlowest(probed);
-  if (slowest === null) {
-    const reasons = probed.map((element) => `${element.selector}: ${element.skipped}`).join('; ');
-    throw new Error(`None of the ${probed.length} elements found could be measured. ${reasons}`);
+  // An element can pass its one probe and still fail a repeat. That rules out the element,
+  // not the page, so the next slowest is measured instead.
+  for (let slowest = pickSlowest(probed); slowest !== null; slowest = pickSlowest(probed)) {
+    const { selector } = slowest;
+    try {
+      const measured = await measurePasses(browser, options, selector);
+      return {
+        ...measured,
+        chromiumVersion: browser.version(),
+        elements: probed
+          .map((element) => ({ ...element, chosen: element.selector === selector }))
+          .sort(bySlowestFirst),
+        measuredSelector: selector,
+      };
+    } catch (error) {
+      probed[probed.indexOf(slowest)] = { ...slowest, skipped: describeProbeFailure(error) };
+    }
   }
 
-  const runs = await measurePasses(browser, options, slowest.selector);
-  return {
-    runs,
-    chromiumVersion: browser.version(),
-    elements: probed
-      .map((element) => ({ ...element, chosen: element.selector === slowest.selector }))
-      .sort(bySlowestFirst),
-    measuredSelector: slowest.selector,
-  };
+  const reasons = probed.map((element) => `${element.selector}: ${element.skipped}`).join('; ');
+  throw new Error(`None of the ${probed.length} elements found could be measured. ${reasons}`);
 }
 
 /** Prefers a measured element; an unmeasurable one is never chosen. */
@@ -193,11 +203,17 @@ async function probe(
   };
 
   try {
-    const outcome = await runOnce(browser, options, candidate.selector, PROBE_INTERACTION_TIMEOUT_MS);
+    const outcome = await runOnce(
+      browser,
+      options,
+      candidate.selector,
+      PROBE_INTERACTION_TIMEOUT_MS,
+      true,
+    );
     if (outcome.documentReloaded) {
       // Timing a page load and calling it an interaction would be a lie.
       return { ...base, latencyMs: null, clsOfficial: 0, shiftAfterInteraction: 0, scripts: [],
-        skipped: 'tapping it loaded another page' };
+        skipped: LOADED_ANOTHER_PAGE, screenshot: outcome.screenshot };
     }
 
     const run = toRunResult(outcome.collected, 1);
@@ -211,16 +227,21 @@ async function probe(
       shiftAfterInteraction: run.shiftAfterInteraction,
       scripts: run.scripts,
       skipped: null,
+      screenshot: outcome.screenshot,
     };
   } catch (error) {
+    // The tap is what failed, and the picture is taken just before it: there is none.
     return { ...base, latencyMs: null, clsOfficial: 0, shiftAfterInteraction: 0, scripts: [],
-      skipped: describeProbeFailure(error) };
+      skipped: describeProbeFailure(error), screenshot: null };
   }
 }
+
+const LOADED_ANOTHER_PAGE = 'tapping it loaded another page';
 
 /** Turns a probe's failure into something worth reading in the report. */
 function describeProbeFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
+  if (/loaded another page/.test(message)) return LOADED_ANOTHER_PAGE;
   if (/Timeout .* exceeded/i.test(message)) {
     return 'it would not take a tap, so it may be hidden or covered';
   }
@@ -235,8 +256,9 @@ async function measurePasses(
   browser: Browser,
   options: MeasureOptions,
   selector: string,
-): Promise<RunResult[]> {
+): Promise<{ runs: RunResult[]; elementScreenshot: string | null }> {
   const runs: RunResult[] = [];
+  let elementScreenshot: string | null = null;
   const total = options.warmups + options.repeats;
 
   // One run at a time: concurrent pages would contend for the same CPU budget and
@@ -248,7 +270,14 @@ async function measurePasses(
       total,
       warmups: options.warmups,
     });
-    const outcome = await runOnce(browser, options, selector);
+    // Only the first pass is photographed: every pass loads the same page.
+    let outcome = await runOnce(browser, options, selector, INTERACTION_TIMEOUT_MS, index === 0);
+    // A server-rendered app's links load a page until its scripts take over, so a tap that
+    // came a moment too early says nothing about the next one.
+    for (let retry = 0; outcome.documentReloaded && retry < MAX_RELOAD_RETRIES; retry++) {
+      outcome = await runOnce(browser, options, selector, INTERACTION_TIMEOUT_MS, index === 0);
+    }
+    elementScreenshot ??= outcome.screenshot;
     if (outcome.documentReloaded) {
       throw new Error(
         `Tapping "${selector}" loaded another page, so there is no interaction to time.`,
@@ -261,7 +290,7 @@ async function measurePasses(
     options.onRun?.(run, options.repeats);
   }
   options.onProgress?.({ phase: 'measuring', completed: total, total, warmups: options.warmups });
-  return runs;
+  return { runs, elementScreenshot };
 }
 
 interface PassOutcome {
@@ -273,6 +302,8 @@ interface PassOutcome {
    * interaction worth timing rather than a page load.
    */
   readonly routeChangedTo: string | null;
+  /** A JPEG data URI of the element in its page, when this pass was asked for one. */
+  readonly screenshot: string | null;
 }
 
 /** A fresh context, so no cache or JIT state carries over between passes. */
@@ -293,6 +324,7 @@ async function runOnce(
   options: MeasureOptions,
   selector: string,
   interactionTimeoutMs = INTERACTION_TIMEOUT_MS,
+  capture = false,
 ): Promise<PassOutcome> {
   const { target, throttling, origin } = options;
   const context = await newContext(browser, options);
@@ -338,6 +370,9 @@ async function runOnce(
       throw new Error(`Nothing on the page matches "${selector}".`);
     }
 
+    // Before the mark, so nothing the screenshot costs lands inside the interaction.
+    const screenshot = capture ? await captureElement(page, selector) : null;
+
     await page.evaluate(() => {
       if (window.__inpLab) window.__inpLab.interactionMark = performance.now();
     });
@@ -352,7 +387,7 @@ async function runOnce(
       documentStamp,
     );
     if (!stampSurvived) {
-      return { collected: emptyCollection(), documentReloaded: true, routeChangedTo: null };
+      return { collected: emptyCollection(), documentReloaded: true, routeChangedTo: null, screenshot };
     }
 
     const collected = await page.evaluate(() => window.__inpLab ?? null);
@@ -363,10 +398,61 @@ async function runOnce(
       collected,
       documentReloaded: false,
       routeChangedTo: landedNow === landedAt ? null : pathOf(landedNow),
+      screenshot,
     };
   } finally {
     await context.close();
   }
+}
+
+/**
+ * Photographs the element in place: the page around it, with the element ringed, so the
+ * report can show *what* was tapped rather than only naming a selector. JPEG because the
+ * result travels inside the report JSON.
+ */
+async function captureElement(page: Page, selector: string): Promise<string | null> {
+  try {
+    const locator = page.locator(selector).first();
+    // The tap scrolls to it anyway, so doing it here changes nothing about the measurement.
+    await locator.scrollIntoViewIfNeeded({ timeout: 5_000 });
+    const box = await locator.boundingBox();
+    const viewport = page.viewportSize();
+    if (box === null || viewport === null) return null;
+
+    const shot = await page.screenshot({
+      type: 'jpeg',
+      quality: 80,
+      clip: clipAround(box, viewport),
+      style: `${withoutBraces(selector)} { outline: 3px solid #d6186c !important; outline-offset: 2px; }`,
+    });
+    return `data:image/jpeg;base64,${shot.toString('base64')}`;
+  } catch {
+    // A picture is a nicety; never fail a measured run over one.
+    return null;
+  }
+}
+
+/** The selector goes into a stylesheet, so a brace in it would end the rule early. */
+function withoutBraces(selector: string): string {
+  return selector.replace(/[{}]/g, '');
+}
+
+/** The element plus a margin, clamped to the viewport the screenshot is taken from. */
+export function clipAround(
+  box: { x: number; y: number; width: number; height: number },
+  viewport: { width: number; height: number },
+  padding = SCREENSHOT_PADDING_PX,
+): { x: number; y: number; width: number; height: number } {
+  const left = Math.max(0, box.x - padding);
+  const top = Math.max(0, box.y - padding);
+  return {
+    x: left,
+    y: top,
+    // At least a pixel: Chromium rejects an empty clip, and a zero-sized element is
+    // something a page can legitimately have.
+    width: Math.max(1, Math.min(viewport.width - left, box.width + padding * 2)),
+    height: Math.max(1, Math.min(viewport.height - top, box.height + padding * 2)),
+  };
 }
 
 function withoutHash(url: string): string {

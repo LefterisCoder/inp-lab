@@ -12,8 +12,10 @@ import type { ElementResult, RunResult, Summary } from './types.ts';
  * Bump when the shape changes; the API stores reports by this version.
  * v2 replaced `scenario` with `target`, which also describes a user-supplied URL.
  * v3 added `elements`, the ranked results of scanning a page for what to tap.
+ * v4 added pictures: `elementScreenshot` for the measured element, and a `screenshot`
+ *    on every element a scan tried.
  */
-export const REPORT_VERSION = 3;
+export const REPORT_VERSION = 4;
 
 const ZERO_STATS = { median: 0, min: 0, max: 0, p75: 0 } as const;
 
@@ -50,6 +52,11 @@ export interface Report {
   readonly summary: Summary;
   /** Every element a scan tried, slowest first. Absent when an element was named. */
   readonly elements?: readonly ElementResult[];
+  /**
+   * A JPEG data URI showing the measured element ringed in its page. Null when the
+   * picture could not be taken, which never fails a run.
+   */
+  readonly elementScreenshot: string | null;
 }
 
 export interface BuildReportOptions {
@@ -59,6 +66,7 @@ export interface BuildReportOptions {
   readonly chromiumVersion: string;
   readonly elements?: readonly ElementResult[];
   readonly measuredSelector?: string;
+  readonly elementScreenshot?: string | null;
   readonly now?: Date;
 }
 
@@ -93,6 +101,7 @@ export function buildReport(options: BuildReportOptions): Report {
       network: throttling.network,
     },
     environment: environment(chromiumVersion),
+    elementScreenshot: options.elementScreenshot ?? null,
     runs: runs.map(roundRun),
     summary: summarise_(runs),
     ...(elements === undefined ? {} : { elements: elements.map(roundElement) }),

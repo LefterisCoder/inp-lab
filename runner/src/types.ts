@@ -100,6 +100,11 @@ export interface ElementResult {
   /** Set when this element could not be measured, and why. */
   readonly skipped: string | null;
   /**
+   * A JPEG data URI of this element ringed in its page, taken just before it was tapped.
+   * Null when the tap failed before the picture could be taken.
+   */
+  readonly screenshot: string | null;
+  /**
    * The path a single-page app routed to when this was tapped. A real interaction, not an
    * exit: the document never reloaded.
    */

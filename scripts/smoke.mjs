@@ -118,7 +118,13 @@ async function main() {
 
   const { report } = settled;
   const summary = report.summary;
-  check('the report is version 3', report.reportVersion === 3);
+  check('the report is version 4', report.reportVersion === 4);
+  check(
+    'the measured element was photographed',
+    typeof report.elementScreenshot === 'string' &&
+      report.elementScreenshot.startsWith('data:image/jpeg;base64,'),
+    `${report.elementScreenshot === null ? 'null' : 'present'}`,
+  );
   check('it is labelled as a lab measurement', report.metric.label === 'lab interaction latency');
   check('it ran in a container', report.environment.inContainer === true);
   check("Chromium's sandbox was on", report.environment.chromiumSandbox === true);

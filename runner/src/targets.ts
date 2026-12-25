@@ -19,7 +19,7 @@ export interface UrlTarget {
 export type Target = FixtureTarget | UrlTarget;
 
 /** Defaults for an unknown page: a little longer than the fixtures, which we control. */
-export const URL_SETTLE_MS = 1000;
+export const URL_SETTLE_MS = 1500;
 export const URL_QUIET_MS = 2000;
 
 export function urlTarget(validated: AllowedTarget, selector: string | null): UrlTarget {
