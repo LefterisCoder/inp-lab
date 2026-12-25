@@ -305,4 +305,84 @@ describe('a page whose taps do not always land the same way', () => {
     expect(slow?.skipped).toBe('tapping it loaded another page');
     expect(slow?.chosen).toBe(false);
   }, 60_000);
+
+  const SLOW = `document.querySelector('#slow').onclick = () => {
+    const until = performance.now() + 200;
+    while (performance.now() < until);
+  };`;
+
+  it('gets past a cookie dialog that covers the page, without answering it', async () => {
+    const outcome = await scanPage(
+      () => `<body style="overflow: hidden">
+        <button id="slow" style="margin-top: 3000px">Slow</button>
+        <div style="position: fixed; inset: 0; background: #0008"></div>
+        <div style="position: fixed; inset: 0"><p>Χρησιμοποιούμε cookies.</p>
+          <button id="accept" onclick="location.href = '/accepted'">OK</button></div>
+        <script>${SLOW}</script>`,
+    );
+
+    expect(outcome.measuredSelector).toBe('#slow');
+    expect(outcome.consentHidden).toBe(true);
+  }, 60_000);
+
+  it('leaves an overlay of the page itself alone, and does not try what it covers', async () => {
+    const outcome = await scanPage(
+      () => `<button id="covered">Covered</button>
+        <div style="position: fixed; inset: 0; background: white">
+          <button id="slow" style="margin-top: 200px">Slow</button></div>
+        <script>${SLOW}</script>`,
+    );
+
+    expect(outcome.consentHidden).toBe(false);
+    expect(outcome.elements?.map((element) => element.selector)).toEqual(['#slow']);
+  }, 60_000);
+
+  it('does not list what the page only loads once it is scrolled', async () => {
+    const outcome = await scanPage(
+      () => `<button id="slow">Slow</button><button id="far" style="margin-top: 3000px">Far</button>
+        <script>${SLOW}
+          addEventListener('scroll', () => {
+            document.body.insertAdjacentHTML('afterbegin', '<button id="lazy">Lazy</button>');
+          }, { once: true });
+        </script>`,
+    );
+    expect(outcome.elements?.map((element) => element.selector).sort()).toEqual(['#far', '#slow']);
+  }, 60_000);
+
+  it('finds an element again when its generated id has changed', async () => {
+    const outcome = await scanPage(
+      (load) => `<section><button id="panel-${load}">Slow</button></section>
+        <script>${SLOW.replace('#slow', 'section button')}</script>`,
+    );
+    expect(outcome.measuredSelector).toBe('body > section > button');
+    expect(outcome.runs).toHaveLength(2);
+  }, 60_000);
+
+  it('taps again when a cookie dialog arrives just before the tap', async () => {
+    // It arrives as soon as the check has looked, so the check itself sees nothing wrong.
+    const outcome = await scanPage(
+      () => `<button id="slow">Slow</button><script>${SLOW}
+        const look = document.elementFromPoint.bind(document);
+        document.elementFromPoint = (x, y) => {
+          document.elementFromPoint = look;
+          const hit = look(x, y);
+          document.body.insertAdjacentHTML('beforeend',
+            '<div id="cookie-banner" style="position: fixed; inset: 0">Cookies</div>');
+          return hit;
+        };
+      </script>`,
+    );
+    expect(outcome.measuredSelector).toBe('#slow');
+    expect(outcome.consentHidden).toBe(true);
+  }, 90_000);
+
+  it('waits for an app that draws itself after load', async () => {
+    const outcome = await scanPage(
+      () => `<script>setTimeout(() => {
+        document.body.innerHTML = '<button id="slow">Slow</button>';
+        ${SLOW}
+      }, 3000);</script>`,
+    );
+    expect(outcome.measuredSelector).toBe('#slow');
+  }, 90_000);
 });

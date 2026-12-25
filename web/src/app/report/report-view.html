@@ -50,6 +50,9 @@
         The ones under {{ threshold() }} ms are too quick to measure, so they are left out of the
         middle.
       }
+      @if (report().consentHidden) {
+        A cookie dialog was in the way, so we hid it without answering it.
+      }
       The limits come from Google's INP guidance, and a lab test is only a guide to them.
     </p>
   </section>

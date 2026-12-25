@@ -95,6 +95,12 @@ describe('ReportView verdict', () => {
     expect(query(fixture, '.element-shot')?.getAttribute('src')).toBe(shot);
   });
 
+  it('admits to hiding a cookie dialog', () => {
+    const text = (report: Report) => render(report).nativeElement.textContent as string;
+    expect(text({ ...reportWith(), consentHidden: true })).toContain('cookie dialog');
+    expect(text(reportWith())).not.toContain('cookie dialog');
+  });
+
   it('leaves the picture out when none was taken', () => {
     expect(query(render({ ...reportWith(), elementScreenshot: null }), '.element-shot')).toBeNull();
   });

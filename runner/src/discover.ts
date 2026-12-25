@@ -21,10 +21,9 @@ export const MAX_CANDIDATES = 10;
 export const MAX_SAME_ORIGIN_LINKS = 5;
 
 /**
- * Finds the interactive elements on a page, running in the page itself.
- *
- * The caps arrive as an argument because this function is serialised into the browser:
- * anything outside it, module constants included, does not exist there.
+ * Finds the interactive elements on a page, best first, running in the page itself: it is
+ * serialised into the browser, so nothing outside it exists there. Which of them are worth
+ * a place in the scan is the caller's to decide.
  *
  * Links to another site are skipped: tapping one measures a page load rather than an
  * interaction. Same-origin links are kept, because a single-page app routes them in the
@@ -32,7 +31,7 @@ export const MAX_SAME_ORIGIN_LINKS = 5;
  * the page. Whether a link actually reloaded the document is decided after the tap, not
  * guessed from its href.
  */
-export function findCandidates(limits: { max: number; maxSameOriginLinks: number }): Candidate[] {
+export function findCandidates(): Candidate[] {
   const SELECTOR = [
     'button',
     '[role=button]',
@@ -106,40 +105,35 @@ export function findCandidates(limits: { max: number; maxSameOriginLinks: number
     return element.tagName.toLowerCase();
   };
 
+  const matchesOnce = (selector: string): boolean =>
+    document.querySelectorAll(selector).length === 1;
+
+  /** Frameworks number the ids they generate, and the next load may count differently. */
+  const stableId = (element: Element): string | null => {
+    const id = element.getAttribute('id');
+    return id && /^[A-Za-z][A-Za-z_-]*$/.test(id) && matchesOnce(`#${id}`) ? `#${id}` : null;
+  };
+
   /** Prefers an id, then a short path, so the element is findable after a reload. */
   const selectorOf = (element: Element): string | null => {
-    const id = element.getAttribute('id');
-    if (id && /^[A-Za-z][\w-]*$/.test(id) && document.querySelectorAll(`#${id}`).length === 1) {
-      return `#${id}`;
-    }
-
     const parts: string[] = [];
     let node: Element | null = element;
-    while (node && node !== document.body && parts.length < 5) {
-      const tag = node.tagName.toLowerCase();
+    while (node && node !== document.body) {
+      const id = stableId(node);
+      if (id !== null) return [id, ...parts].join(' > ');
+
       const parent: Element | null = node.parentElement;
-      if (!parent) break;
-
+      if (!parent) return null;
       const siblings = [...parent.children].filter((child) => child.tagName === node!.tagName);
-      const part = siblings.length === 1 ? tag : `${tag}:nth-of-type(${siblings.indexOf(node) + 1})`;
-      parts.unshift(part);
+      const tag = CSS.escape(node.tagName.toLowerCase());
+      parts.unshift(siblings.length === 1 ? tag : `${tag}:nth-of-type(${siblings.indexOf(node) + 1})`);
 
-      const parentId = parent.getAttribute('id');
-      if (parentId && /^[A-Za-z][\w-]*$/.test(parentId)) {
-        parts.unshift(`#${parentId}`);
-        break;
-      }
+      // Longer only when a short path is not enough to tell the element apart.
+      if (parts.length >= 5 && matchesOnce(parts.join(' > '))) return parts.join(' > ');
       node = parent;
     }
-
-    if (parts.length === 0) return null;
-    const selector = parts.join(' > ');
-    // Only useful if it finds exactly this element again.
-    try {
-      return document.querySelectorAll(selector).length === 1 ? selector : null;
-    } catch {
-      return null;
-    }
+    const selector = ['body', ...parts].join(' > ');
+    return matchesOnce(selector) ? selector : null;
   };
 
   const found: Candidate[] = [];
@@ -167,12 +161,5 @@ export function findCandidates(limits: { max: number; maxSameOriginLinks: number
     Number(candidate.sameOriginLink) * 2 + Number(!candidate.inViewport);
   found.sort((a, b) => rank(a) - rank(b));
 
-  let links = 0;
-  const kept: Candidate[] = [];
-  for (const candidate of found) {
-    if (candidate.sameOriginLink && ++links > limits.maxSameOriginLinks) continue;
-    kept.push(candidate);
-    if (kept.length === limits.max) break;
-  }
-  return kept;
+  return found;
 }

@@ -14,8 +14,9 @@ import type { ElementResult, RunResult, Summary } from './types.ts';
  * v3 added `elements`, the ranked results of scanning a page for what to tap.
  * v4 added pictures: `elementScreenshot` for the measured element, and a `screenshot`
  *    on every element a scan tried.
+ * v5 added `consentHidden`, for when a cookie dialog was hidden to get to the element.
  */
-export const REPORT_VERSION = 4;
+export const REPORT_VERSION = 5;
 
 const ZERO_STATS = { median: 0, min: 0, max: 0, p75: 0 } as const;
 
@@ -57,6 +58,8 @@ export interface Report {
    * picture could not be taken, which never fails a run.
    */
   readonly elementScreenshot: string | null;
+  /** True when a cookie dialog was hidden, so the page differs from what a visitor meets. */
+  readonly consentHidden: boolean;
 }
 
 export interface BuildReportOptions {
@@ -67,6 +70,7 @@ export interface BuildReportOptions {
   readonly elements?: readonly ElementResult[];
   readonly measuredSelector?: string;
   readonly elementScreenshot?: string | null;
+  readonly consentHidden?: boolean;
   readonly now?: Date;
 }
 
@@ -102,6 +106,7 @@ export function buildReport(options: BuildReportOptions): Report {
     },
     environment: environment(chromiumVersion),
     elementScreenshot: options.elementScreenshot ?? null,
+    consentHidden: options.consentHidden ?? false,
     runs: runs.map(roundRun),
     summary: summarise_(runs),
     ...(elements === undefined ? {} : { elements: elements.map(roundElement) }),

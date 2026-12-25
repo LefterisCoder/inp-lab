@@ -8,6 +8,7 @@ import {
   MAX_SAME_ORIGIN_LINKS,
   type Candidate,
 } from './discover.ts';
+import { hideConsentDialogs, isReachable } from './obstacles.ts';
 import {
   isScan,
   targetHref,
@@ -25,6 +26,10 @@ const INTERACTION_TIMEOUT_MS = 15_000;
 // A probe is one of many, so an element that will not take a tap should give up quickly
 // rather than holding the whole scan up.
 const PROBE_INTERACTION_TIMEOUT_MS = 5_000;
+// How long to give an app that draws itself after the page has loaded.
+const LATE_ELEMENT_TIMEOUT_MS = 10_000;
+// A content site can have hundreds of links; the ones worth tapping come first.
+const MAX_CONSIDERED = 150;
 // How often to repeat a pass whose tap loaded another page before believing it.
 const MAX_RELOAD_RETRIES = 2;
 
@@ -64,6 +69,8 @@ export interface MeasureOutcome {
   readonly measuredSelector?: string;
   /** A JPEG data URI of the measured element in its page, taken just before the tap. */
   readonly elementScreenshot?: string | null;
+  /** True when a cookie dialog was hidden to get to the measured element. */
+  readonly consentHidden?: boolean;
 }
 
 /** How much of the page around the element to keep, so it can be recognised in place. */
@@ -77,6 +84,8 @@ const SCREENSHOT_PADDING_PX = 40;
 export const LAUNCH_OPTIONS = {
   chromiumSandbox: true,
   headless: true,
+  // Playwright would close the browser under a run the worker is still finishing.
+  handleSIGTERM: false,
 } as const;
 
 export async function measureScenario(options: MeasureOptions): Promise<MeasureOutcome> {
@@ -104,7 +113,7 @@ async function scanThenMeasure(browser: Browser, options: MeasureOptions): Promi
   if (candidates.length === 0) {
     throw new Error(
       'Nothing on the page could be tapped. Links that lead to another page are skipped, ' +
-        'so a page of only links has nothing to measure.',
+        'and so is anything hidden behind something else.',
     );
   }
 
@@ -172,20 +181,48 @@ function bySlowestFirst(a: ElementResult, b: ElementResult): number {
 async function discoverCandidates(browser: Browser, options: MeasureOptions): Promise<Candidate[]> {
   const context = await newContext(browser, options);
   try {
-    const page = await context.newPage();
-    const response = await page.goto(targetHref(options.target, options.origin), {
-      waitUntil: 'load',
-      timeout: NAVIGATION_TIMEOUT_MS,
-    });
-    assertLandedWhereExpected(options.target, page.url(), response?.status());
-    await page.waitForTimeout(targetSettleMs(options.target));
-    return await page.evaluate(findCandidates, {
-      max: MAX_CANDIDATES,
-      maxSameOriginLinks: MAX_SAME_ORIGIN_LINKS,
-    });
+    // Under the same throttling as the taps, so both meet the page in the same state.
+    const page = await openPage(context, options);
+
+    // An app that draws itself after load may have nothing on screen yet.
+    const deadline = Date.now() + LATE_ELEMENT_TIMEOUT_MS;
+    let found = await page.evaluate(findCandidates);
+    while (found.length === 0 && Date.now() < deadline) {
+      await page.waitForTimeout(500);
+      found = await page.evaluate(findCandidates);
+    }
+
+    // Listed once, above: checking scrolls, and what a page only loads on scroll will not be
+    // there when a fresh pass looks for it.
+    const reachable = await reachableCandidates(page, found);
+    if (reachable.length === MAX_CANDIDATES || !(await page.evaluate(hideConsentDialogs))) {
+      return reachable;
+    }
+    // What the dialog covered comes first; its own buttons take the places left over.
+    const behind = await reachableCandidates(page, found);
+    return [...new Set([...behind, ...reachable])].slice(0, MAX_CANDIDATES);
   } finally {
     await context.close();
   }
+}
+
+/** The best elements a tap would actually land on, so none of the few places is wasted. */
+async function reachableCandidates(page: Page, found: readonly Candidate[]): Promise<Candidate[]> {
+  const kept: Candidate[] = [];
+  let links = 0;
+  for (const candidate of found.slice(0, MAX_CONSIDERED)) {
+    if (candidate.sameOriginLink && links === MAX_SAME_ORIGIN_LINKS) continue;
+    const reachable = await page
+      .locator(candidate.selector)
+      .first()
+      .evaluate(isReachable, undefined, { timeout: 1_000 })
+      .catch(() => false);
+    if (!reachable) continue;
+    if (candidate.sameOriginLink) links += 1;
+    kept.push(candidate);
+    if (kept.length === MAX_CANDIDATES) break;
+  }
+  return kept;
 }
 
 /** One tap on one element, recorded even when it cannot be measured. */
@@ -256,9 +293,10 @@ async function measurePasses(
   browser: Browser,
   options: MeasureOptions,
   selector: string,
-): Promise<{ runs: RunResult[]; elementScreenshot: string | null }> {
+): Promise<Pick<MeasureOutcome, 'runs' | 'elementScreenshot' | 'consentHidden'>> {
   const runs: RunResult[] = [];
   let elementScreenshot: string | null = null;
+  let consentHidden = false;
   const total = options.warmups + options.repeats;
 
   // One run at a time: concurrent pages would contend for the same CPU budget and
@@ -278,6 +316,7 @@ async function measurePasses(
       outcome = await runOnce(browser, options, selector, INTERACTION_TIMEOUT_MS, index === 0);
     }
     elementScreenshot ??= outcome.screenshot;
+    consentHidden ||= outcome.consentHidden;
     if (outcome.documentReloaded) {
       throw new Error(
         `Tapping "${selector}" loaded another page, so there is no interaction to time.`,
@@ -290,7 +329,7 @@ async function measurePasses(
     options.onRun?.(run, options.repeats);
   }
   options.onProgress?.({ phase: 'measuring', completed: total, total, warmups: options.warmups });
-  return { runs, elementScreenshot };
+  return { runs, elementScreenshot, consentHidden };
 }
 
 interface PassOutcome {
@@ -304,6 +343,8 @@ interface PassOutcome {
   readonly routeChangedTo: string | null;
   /** A JPEG data URI of the element in its page, when this pass was asked for one. */
   readonly screenshot: string | null;
+  /** True when a cookie dialog was in the way and was hidden to get to the element. */
+  readonly consentHidden: boolean;
 }
 
 /** A fresh context, so no cache or JIT state carries over between passes. */
@@ -319,6 +360,33 @@ async function newContext(browser: Browser, options: MeasureOptions): Promise<Br
   });
 }
 
+/** Loads the target under the run's throttling and lets it settle. */
+async function openPage(context: BrowserContext, options: MeasureOptions): Promise<Page> {
+  const { target, throttling, origin } = options;
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+
+  if (throttling.network) {
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: throttling.network.latencyMs,
+      downloadThroughput: kbpsToBytesPerSecond(throttling.network.downloadKbps),
+      uploadThroughput: kbpsToBytesPerSecond(throttling.network.uploadKbps),
+    });
+  }
+  // Applied before navigation so the page loads under the same CPU budget.
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttling.cpuRate });
+
+  const response = await page.goto(targetHref(target, origin), {
+    waitUntil: 'load',
+    timeout: NAVIGATION_TIMEOUT_MS,
+  });
+  assertLandedWhereExpected(target, page.url(), response?.status());
+  await page.waitForTimeout(targetSettleMs(target));
+  return page;
+}
+
 async function runOnce(
   browser: Browser,
   options: MeasureOptions,
@@ -326,34 +394,27 @@ async function runOnce(
   interactionTimeoutMs = INTERACTION_TIMEOUT_MS,
   capture = false,
 ): Promise<PassOutcome> {
-  const { target, throttling, origin } = options;
+  const { target } = options;
   const context = await newContext(browser, options);
 
   try {
     await context.addInitScript(installCollectors);
-    const page = await context.newPage();
-    const cdp = await context.newCDPSession(page);
-
-    if (throttling.network) {
-      await cdp.send('Network.enable');
-      await cdp.send('Network.emulateNetworkConditions', {
-        offline: false,
-        latency: throttling.network.latencyMs,
-        downloadThroughput: kbpsToBytesPerSecond(throttling.network.downloadKbps),
-        uploadThroughput: kbpsToBytesPerSecond(throttling.network.uploadKbps),
-      });
-    }
-    // Applied before navigation so the page loads under the same CPU budget.
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttling.cpuRate });
-
-    const response = await page.goto(targetHref(target, origin), {
-      waitUntil: 'load',
-      timeout: NAVIGATION_TIMEOUT_MS,
-    });
-    assertLandedWhereExpected(target, page.url(), response?.status());
+    const page = await openPage(context, options);
     const landedAt = withoutHash(page.url());
 
-    await page.waitForTimeout(targetSettleMs(target));
+    // On an unknown page the element may simply not be there; say so plainly rather than
+    // letting it surface as an opaque timeout.
+    const element = page.locator(selector).first();
+    if ((await element.count()) === 0) {
+      await element.waitFor({ state: 'attached', timeout: LATE_ELEMENT_TIMEOUT_MS }).catch(() => {
+        throw new Error(`Nothing on the page matches "${selector}".`);
+      });
+      // It has only just been drawn, so its script may not be listening yet.
+      await page.waitForTimeout(targetSettleMs(target));
+    }
+
+    let consentHidden =
+      !(await element.evaluate(isReachable)) && (await page.evaluate(hideConsentDialogs));
 
     // Stamps this document. A client-side route change keeps it; a real page load does
     // not. That is the only reliable way to tell a router from a navigation, because the
@@ -364,20 +425,23 @@ async function runOnce(
       return stamp;
     });
 
-    // On an unknown page the element may simply not be there; say so plainly rather than
-    // letting it surface as an opaque timeout.
-    if ((await page.locator(selector).count()) === 0) {
-      throw new Error(`Nothing on the page matches "${selector}".`);
-    }
-
     // Before the mark, so nothing the screenshot costs lands inside the interaction.
     const screenshot = capture ? await captureElement(page, selector) : null;
 
-    await page.evaluate(() => {
-      if (window.__inpLab) window.__inpLab.interactionMark = performance.now();
-    });
-
-    await page.locator(selector).first().tap({ timeout: interactionTimeoutMs });
+    const tap = async () => {
+      await page.evaluate(() => {
+        if (window.__inpLab) window.__inpLab.interactionMark = performance.now();
+      });
+      await element.tap({ timeout: interactionTimeoutMs });
+    };
+    try {
+      await tap();
+    } catch (error) {
+      // A cookie dialog can arrive between the check above and the tap it then blocks.
+      if (!(await page.evaluate(hideConsentDialogs))) throw error;
+      consentHidden = true;
+      await tap();
+    }
 
     // Long enough for late shifts and the final frame to be observed.
     await page.waitForTimeout(targetQuietMs(target));
@@ -387,7 +451,7 @@ async function runOnce(
       documentStamp,
     );
     if (!stampSurvived) {
-      return { collected: emptyCollection(), documentReloaded: true, routeChangedTo: null, screenshot };
+      return { collected: emptyCollection(), documentReloaded: true, routeChangedTo: null, screenshot, consentHidden };
     }
 
     const collected = await page.evaluate(() => window.__inpLab ?? null);
@@ -399,6 +463,7 @@ async function runOnce(
       documentReloaded: false,
       routeChangedTo: landedNow === landedAt ? null : pathOf(landedNow),
       screenshot,
+      consentHidden,
     };
   } finally {
     await context.close();

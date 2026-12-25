@@ -118,7 +118,7 @@ async function main() {
 
   const { report } = settled;
   const summary = report.summary;
-  check('the report is version 4', report.reportVersion === 4);
+  check('the report is version 5', report.reportVersion === 5);
   check(
     'the measured element was photographed',
     typeof report.elementScreenshot === 'string' &&

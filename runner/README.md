@@ -180,6 +180,10 @@ Given a URL with no selector, the run works out for itself what is worth tapping
    attribution describe the element that actually hurts.
 
 The report lists every element it tried, slowest first, with the one it settled on marked.
+Only elements a tap would land on get one of the ten places; one behind an overlay or in a
+closed menu does not. A cookie dialog that is in the way is hidden, never answered, and the
+report says so in `consentHidden`: scripts that wait for consent will not have run.
+
 Each carries a picture of itself, outlined in its page just before the tap.
 
 A server-rendered app's links load a page until its scripts take over, so a tap that comes

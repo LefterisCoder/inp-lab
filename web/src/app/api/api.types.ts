@@ -99,6 +99,8 @@ export interface Report {
   elements?: ElementResult[];
   /** A JPEG data URI of the measured element, ringed in its page. Null when not taken. */
   elementScreenshot?: string | null;
+  /** True when a cookie dialog was hidden to get to the element. */
+  consentHidden?: boolean;
 }
 
 /** Live-only: pushed over SSE while a run is measuring, never stored. */
