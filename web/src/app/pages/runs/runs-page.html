@@ -1,5 +1,5 @@
 <h1>Recent runs</h1>
-<p class="lede">The most recent measurements, newest first.</p>
+<p class="lede">The last 20 tests, newest first</p>
 
 @if (runs.isLoading() && !runs.hasValue()) {
   <p class="card">Loading…</p>
@@ -8,33 +8,41 @@
 } @else if (runs.value(); as rows) {
   @if (rows.length === 0) {
     <p class="card">
-      Nothing measured yet. <a routerLink="/">Measure an interaction</a> to get started.
+      Nothing tested yet. <a routerLink="/">Test a page</a> to get started.
     </p>
   } @else {
-    <div class="card table-scroll">
+    <div class="card">
       <table>
-        <caption class="sr-only">Recent measurement runs</caption>
+        <caption class="sr-only">Recent tests</caption>
         <thead>
           <tr>
-            <th scope="col">Target</th>
-            <th scope="col">Phone and connection</th>
-            <th scope="col">Status</th>
-            <th scope="col" class="num">Middle result</th>
-            <th scope="col">Started</th>
+            <th scope="col">Page</th>
+            <th scope="col" class="result">Result</th>
+            <th scope="col" class="detail">Phone and connection</th>
+            <th scope="col" class="detail">Started</th>
           </tr>
         </thead>
         <tbody>
           @for (row of rows; track row.id) {
             <tr>
-              <td class="target-cell">
-                <a [routerLink]="['/runs', row.id]">{{ row.label }}</a>
+              <td class="page">
+                <a [routerLink]="['/runs', row.id]">{{ runName(row) }}</a>
+                <span class="aside">
+                  {{ throttlingLabel(row.throttling) }}<br />{{ row.createdAt | date: 'd MMM, HH:mm' }}
+                </span>
               </td>
-              <td>{{ throttlingLabel(row.throttling) }}</td>
-              <td><app-status-badge [status]="row.status" /></td>
-              <td class="num median">
-                {{ row.medianLatencyMs !== null ? row.medianLatencyMs + ' ms' : '—' }}
+              <td class="result">
+                @if (row.status === 'COMPLETED') {
+                  @let verdict = verdictOf(row.medianLatencyMs);
+                  <span class="tap-ring" [class]="verdict" aria-hidden="true"></span
+                  >{{ row.medianLatencyMs === null ? 'Under 16 ms' : (row.medianLatencyMs | number: '1.0-0') + ' ms' }}
+                  <span class="sr-only">, {{ VERDICT_WORDS[verdict] }}</span>
+                } @else {
+                  <app-status-badge [status]="row.status" />
+                }
               </td>
-              <td>{{ row.createdAt | date: 'short' }}</td>
+              <td class="detail">{{ throttlingLabel(row.throttling) }}</td>
+              <td class="detail">{{ row.createdAt | date: 'd MMM, HH:mm' }}</td>
             </tr>
           }
         </tbody>

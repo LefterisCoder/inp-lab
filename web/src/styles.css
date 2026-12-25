@@ -14,11 +14,29 @@
   --ink: #07363c;
   --ink-muted: #315458;
   --line: #c3d8d6;
-  --accent: #0a7f86;
+  --accent: #086a70;
   --good: #126c3c;
   --warn: #8a5a00;
   --bad: #9c2410;
-  --radius: 24px;
+
+  /* The dial's three verdicts. Coral is also the one accent: whatever is tapped, or to tap. */
+  --quick: #7fb5b1;
+  --fair: #ffd9a8;
+  --coral: #ff8364;
+
+  --text-s: 14px;
+  --text-m: 16px;
+  --text-l: 18px;
+  --text-xl: 20px;
+  --title: clamp(28px, 3vw, 36px);
+  --display: clamp(40px, 5vw, 60px);
+
+  --radius-s: 8px;
+  --radius-m: 16px;
+  --radius-l: 32px;
+  --radius-full: 999px;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   color-scheme: light;
 }
@@ -42,33 +60,39 @@ body {
 }
 
 h1 {
-  margin: 0 0 0.5rem;
-  font-size: clamp(32px, 4vw, 48px);
+  margin: 0 0 8px;
+  font-size: var(--display);
   font-weight: 800;
   letter-spacing: -0.035em;
-  line-height: 1.1;
+  line-height: 1.06;
+  text-wrap: balance;
 }
 
 h2 {
-  font-size: 1.15rem;
-  margin: 0 0 0.75rem;
+  margin: 0 0 12px;
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+strong,
+summary {
+  font-weight: 600;
 }
 
 .lede {
   color: var(--ink-muted);
-  margin: 0 0 1.75rem;
+  margin: 0 0 32px;
   max-width: 54ch;
 }
 
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 1.25rem;
+  border-radius: var(--radius-l);
+  padding: 32px;
 }
 
 .card + .card {
-  margin-top: 1rem;
+  margin-top: 16px;
 }
 
 button {
@@ -83,11 +107,51 @@ button:disabled {
   cursor: progress;
 }
 
+/* Every action, whether it is a button or a link. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 32px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-l);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 150ms var(--ease),
+    border-color 150ms var(--ease),
+    transform 150ms var(--ease);
+}
+
+.btn:hover {
+  background: var(--surface-sunken);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-primary {
+  border-color: var(--coral);
+  background: var(--coral);
+}
+
+.btn-primary:hover {
+  border-color: #f57353;
+  background: #f57353;
+}
+
 a {
   color: var(--accent);
 }
 
-a:focus-visible {
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
@@ -100,16 +164,15 @@ table {
 th,
 td {
   text-align: left;
-  padding: 0.55rem 0.6rem;
+  padding: 12px 8px;
   border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
 
 th {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
+  font-size: var(--text-s);
+  font-weight: 600;
 }
 
 td.num,
@@ -130,8 +193,8 @@ code,
 
 .error-box {
   border: 1px solid var(--bad);
-  border-radius: var(--radius);
-  padding: 0.9rem 1rem;
+  border-radius: var(--radius-m);
+  padding: 20px 24px;
   background: var(--surface);
 }
 
@@ -152,7 +215,31 @@ code,
   overflow-wrap: anywhere;
 }
 
-.target-cell {
-  max-width: 28rem;
-  overflow-wrap: anywhere;
+/* The mark of a tap: the ring around whatever was tapped, in the colour of its verdict. */
+.tap-ring {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 4px solid var(--quick);
+  border-radius: 50%;
+  vertical-align: -2px;
+}
+
+.tap-ring.fair {
+  border-color: #f5b765;
+}
+
+.tap-ring.slow {
+  border-color: var(--coral);
+}
+
+@media (max-width: 560px) {
+  .btn {
+    padding: 0 24px;
+  }
+
+  .card {
+    padding: 24px 20px;
+    border-radius: 24px;
+  }
 }

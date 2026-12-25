@@ -1,9 +1,9 @@
 @if (run.isLoading() && !run.value()) {
-  <p class="card">Loading the run…</p>
+  <p class="card">Loading the results…</p>
 } @else if (run.error()) {
   <div class="error-box">
-    <strong>That run could not be loaded.</strong>
-    <p><a routerLink="/runs">See recent runs</a> or <a routerLink="/">measure a new one</a>.</p>
+    <strong>That test could not be loaded</strong>
+    <p><a routerLink="/runs">See recent runs</a> or <a routerLink="/">test a page</a>.</p>
   </div>
 } @else if (run.value(); as current) {
   @if (waiting()) {
@@ -11,19 +11,18 @@
   } @else if (current.report; as report) {
     <app-report-view [report]="report" />
   } @else {
-    <h1 class="target-title">{{ current.scenario ?? current.url }}</h1>
+    <h1 class="target-title">{{ runName(current) }}</h1>
     <p class="lede">
       <app-status-badge [status]="current.status" />
-      <span style="margin-left: 0.5rem">
-        {{ current.throttling }} · {{ current.repeats }} repeats
-        @if (current.selector) {
-          · tapping <code>{{ current.selector }}</code>
-        }
-      </span>
+      · {{ throttlingLabel(current.throttling) }}
+      @if (current.selector) {
+        · tapping <code>{{ current.selector }}</code>
+      }
     </p>
     <div class="error-box">
-      <strong>The measurement failed.</strong>
-      <p class="mono">{{ current.error }}</p>
+      <strong>This test did not finish</strong>
+      <p>{{ current.error }}</p>
+      <a class="btn" routerLink="/">Try again</a>
     </div>
   }
 }

@@ -99,10 +99,10 @@ test('lists recent runs and links to their reports', async ({ page, request }) =
   await page.goto('/runs');
   await expect(page.getByRole('heading', { name: 'Recent runs' })).toBeVisible();
 
-  const row = page.getByRole('row').filter({ hasText: 'slow-menu' }).first();
+  const row = page.getByRole('row').filter({ hasText: 'slow menu' }).first();
   await expect(row).toBeVisible();
 
-  await page.getByRole('link', { name: 'slow-menu' }).first().click();
+  await page.getByRole('link', { name: 'Sample: slow menu' }).first().click();
   await expect(page).toHaveURL(new RegExp(`/runs/[0-9a-f-]{36}$`));
   await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible();
   expect(id).toMatch(/[0-9a-f-]{36}/);
@@ -123,7 +123,7 @@ test('measures a public URL given a selector', async ({ page }) => {
   await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible({
     timeout: 150_000,
   });
-  await expect(page.locator('.where')).toContainText('www.wikipedia.org');
+  await expect(page.locator('.where')).toContainText('wikipedia.org');
 });
 
 test('scans a page and names the slow element itself', async ({ page }) => {
@@ -207,8 +207,7 @@ test('keeps the answers and the running test while looking elsewhere', async ({ 
   await page.getByRole('link', { name: 'Recent runs' }).click();
   const row = page.getByRole('row').nth(1);
   await expect(row).toContainText('Running');
-  await expect(row).toContainText('Completed', { timeout: 60_000 });
-  await expect(row).toContainText(/\d+ ms/);
+  await expect(row).toContainText(/\d+ ms\s*, quick/, { timeout: 60_000 });
 });
 
 test('explains INP, without JavaScript too, and links to its parts', async ({ page, browser }) => {

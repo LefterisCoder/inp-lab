@@ -16,7 +16,7 @@
   padding: 0.5rem 0.75rem;
   background: var(--surface);
   border: 2px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
 }
 
 .masthead .shell {
@@ -31,10 +31,9 @@
 .wordmark {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   font-weight: 800;
-  font-size: 20px;
-  letter-spacing: -0.01em;
+  font-size: var(--text-xl);
   color: var(--ink);
   text-decoration: none;
 }
@@ -49,15 +48,16 @@
   display: flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 18px;
-  border-radius: 999px;
+  padding: 0 16px;
+  border-radius: var(--radius-full);
   color: var(--ink);
   font-weight: 600;
   text-decoration: none;
+  transition: background-color 150ms var(--ease);
 }
 
 .masthead nav a:hover {
-  text-decoration: underline;
+  background: var(--surface-sunken);
 }
 
 .masthead nav a.current {
@@ -69,12 +69,12 @@ main {
   display: flex;
   flex-direction: column;
   flex-grow: 1;
-  padding-block: 16px 44px;
+  padding-block: 16px 48px;
 }
 
 .site-footer {
   padding-block: 0 32px;
-  font-size: 0.875rem;
+  font-size: var(--text-s);
 }
 
 .site-footer p {

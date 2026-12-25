@@ -2,11 +2,11 @@
   <section class="verdict" aria-labelledby="verdict">
     <div class="dial">
       <svg viewBox="0 0 460 460" aria-hidden="true">
-        <circle cx="230" cy="230" r="200" pathLength="360" stroke="#7fb5b1"
+        <circle cx="230" cy="230" r="200" pathLength="360" stroke="var(--quick)"
                 stroke-dasharray="86 274" transform="rotate(-88 230 230)" />
-        <circle cx="230" cy="230" r="200" pathLength="360" stroke="#ffd9a8"
+        <circle cx="230" cy="230" r="200" pathLength="360" stroke="var(--fair)"
                 stroke-dasharray="131 229" transform="rotate(2 230 230)" />
-        <circle cx="230" cy="230" r="200" pathLength="360" stroke="#ff8364"
+        <circle cx="230" cy="230" r="200" pathLength="360" stroke="var(--coral)"
                 stroke-dasharray="131 229" transform="rotate(137 230 230)" />
         <circle class="marker" cx="230" cy="30" r="20" [attr.transform]="marker()" />
       </svg>
@@ -24,7 +24,7 @@
     </div>
 
     <div class="headline">
-      <span class="tag">Lab interaction latency</span>
+      <span class="quiet">Lab interaction latency</span>
       <h1 id="verdict">{{ headline() }}</h1>
       <p class="quiet where">
         {{ page() }} · {{ throttling() }}
@@ -48,9 +48,9 @@
     }
 
     <ul class="legend">
-      <li><span class="swatch" style="background: #7fb5b1"></span><strong>Quick</strong> up to 200 ms</li>
-      <li><span class="swatch" style="background: #ffd9a8"></span><strong>Could be better</strong> up to 500 ms</li>
-      <li><span class="swatch" style="background: #ff8364"></span><strong>Slow</strong> over 500 ms</li>
+      <li><span class="swatch" style="background: var(--quick)"></span><strong>Quick</strong> up to 200 ms</li>
+      <li><span class="swatch" style="background: var(--fair)"></span><strong>Could be better</strong> up to 500 ms</li>
+      <li><span class="swatch" style="background: var(--coral)"></span><strong>Slow</strong> over 500 ms</li>
     </ul>
 
     <p class="quiet small">
@@ -65,7 +65,7 @@
       @if (report().environment['slowerThanDevice']) {
         Our server is slower than this phone, so the real thing would react faster.
       }
-      The limits come from Google's INP guidance, and a lab test is only a guide to them.
+      The limits come from Google’s INP guidance, and a lab test is only a guide to them.
       <a routerLink="/inp" fragment="score">What do these limits mean?</a>
     </p>
   </section>
@@ -159,14 +159,14 @@
 
     <div class="actions">
       @if (step() > 0) {
-        <button type="button" class="back" (click)="goTo(step() - 1)">Back</button>
+        <button type="button" class="btn" (click)="goTo(step() - 1)">Back</button>
       }
       @if (step() < 2) {
-        <button type="button" class="next" (click)="goTo(step() + 1)">
+        <button type="button" class="btn btn-primary next" (click)="goTo(step() + 1)">
           Next: {{ titles()[step() + 1] }}
         </button>
       } @else {
-        <a class="next" routerLink="/">Test another tap</a>
+        <a class="btn btn-primary next" routerLink="/">Test another tap</a>
       }
     </div>
   </section>

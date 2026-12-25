@@ -2,14 +2,14 @@
   display: flex;
   flex-direction: column;
   flex-grow: 1;
-  gap: 36px;
+  gap: 32px;
 }
 
 .progress {
   display: flex;
   align-items: center;
   gap: 16px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -41,17 +41,12 @@
 .question {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 24px;
   min-width: 0;
 }
 
 h1 {
   margin: 0;
-  font-size: clamp(38px, 5vw, 62px);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.06;
-  text-wrap: balance;
   outline: none;
 }
 
@@ -68,13 +63,13 @@ p {
 
 .field label,
 .label {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .hint {
   max-width: 60ch;
   color: var(--ink-muted);
-  font-size: 15px;
+  font-size: var(--text-s);
 }
 
 .field input,
@@ -83,23 +78,29 @@ select {
   min-height: 52px;
   padding: 0 16px;
   border: 2px solid var(--ink);
-  border-radius: 16px;
+  border-radius: var(--radius-m);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-weight: 600;
+}
+
+select {
+  padding-right: 48px;
+  appearance: none;
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2307363c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 16px center / 20px;
+  cursor: pointer;
 }
 
 #url {
-  min-height: 68px;
-  padding: 0 22px;
-  border-radius: 22px;
-  font-size: 20px;
-  font-weight: 500;
+  min-height: 64px;
+  padding: 0 20px;
+  font-size: var(--text-xl);
 }
 
 .field .mono {
-  font: 500 16px ui-monospace, Menlo, Consolas, monospace;
+  font: 16px ui-monospace, Menlo, Consolas, monospace;
 }
 
 input::placeholder {
@@ -122,14 +123,20 @@ input::placeholder {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 58px;
-  padding: 0 22px 0 18px;
-  border-radius: 999px;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 24px 0 20px;
+  border-radius: var(--radius-full);
   background: var(--surface);
-  font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color 150ms var(--ease),
+    color 150ms var(--ease);
+}
+
+.tile:hover {
+  background: var(--surface-sunken);
 }
 
 .tile.on {
@@ -146,7 +153,7 @@ input::placeholder {
 }
 
 .tile svg {
-  width: 24px;
+  width: 20px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -155,7 +162,7 @@ input::placeholder {
 }
 
 .summary {
-  font-size: 18px;
+  font-size: var(--text-l);
   overflow-wrap: anywhere;
 }
 
@@ -171,61 +178,39 @@ input::placeholder {
 
 details {
   max-width: 60ch;
-  font-size: 15px;
 }
 
 summary {
-  font-weight: 700;
   cursor: pointer;
 }
 
 details p,
 details ul {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
 }
 
 details ul {
   padding-left: 1.2em;
 }
 
-button {
-  min-height: 60px;
-  padding: 0 36px;
-  border: 0;
-  border-radius: 999px;
-  background: #ff8364;
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.quiet {
-  padding: 0 28px;
-  border: 2px solid var(--ink);
-  background: var(--page);
-}
-
 .stepper {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .stepper button {
   width: 48px;
   min-height: 48px;
   padding: 0;
-  border: 2px solid var(--ink);
   background: var(--surface);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1;
+  font-size: var(--text-xl);
 }
 
 output {
-  min-width: 44px;
+  min-width: 48px;
   text-align: center;
-  font-size: 32px;
+  font-size: var(--title);
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -233,13 +218,11 @@ output {
 
 .problem {
   color: var(--bad);
-  font-weight: 700;
+  font-weight: 600;
 }
 
-button:focus-visible,
 .field input:focus-visible,
 select:focus-visible,
-summary:focus-visible,
 .tile:has(input:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 3px;

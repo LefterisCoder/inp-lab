@@ -11,4 +11,6 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 export class Phone {
   /** Plays a finger tapping the menu open, over and over. */
   readonly tapping = input(false);
+  /** Which element wears the ring: none, the menu, or each in turn. */
+  readonly ring = input<'none' | 'one' | 'each'>('none');
 }

@@ -2,13 +2,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.75rem;
+  gap: 12px;
+  margin: 4px 0;
 }
 
 .headline .value {
-  font-size: 2.6rem;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-size: var(--title);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -16,33 +16,34 @@
 .shift-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 1rem;
+  gap: 16px 32px;
 }
 
 .note {
+  max-width: 72ch;
   color: var(--ink-muted);
-  font-size: 0.925rem;
+  text-wrap: pretty;
 }
 
 details {
-  margin-top: 1rem;
+  margin-top: 16px;
 }
 
 details section {
-  margin-top: 2rem;
+  margin-top: 40px;
 }
 
 summary {
   cursor: pointer;
-  font-weight: 550;
+  font-size: var(--text-xl);
+  font-weight: 800;
 }
 
 .env {
-  margin: 0.75rem 0 0;
+  margin: 12px 0 0;
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 0.25rem 1rem;
-  font-size: 0.9rem;
+  gap: 4px 16px;
 }
 
 .env dt {
@@ -56,46 +57,48 @@ summary {
 
 /* The element the repeats actually ran against. */
 .chosen-row {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  background: var(--page);
+}
+
+td:first-child,
+th:first-child {
+  padding-left: 12px;
+}
+
+td:last-child,
+th:last-child {
+  padding-right: 12px;
 }
 
 .chosen-tag {
-  display: inline-block;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.4rem;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
+  display: block;
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: var(--text-s);
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .route-tag {
   display: inline-block;
-  margin-left: 0.35rem;
+  margin-left: 4px;
   color: var(--accent);
   white-space: nowrap;
 }
 
 .spa-note {
-  margin-top: 1rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: 8px;
-  background: var(--surface-sunken);
+  margin-top: 24px;
+  padding: 20px 24px;
+  border-radius: var(--radius-m);
+  background: var(--page);
 }
 
 .spa-note h3 {
-  margin: 0 0 0.4rem;
-  font-size: 0.95rem;
-  font-weight: 600;
+  margin: 0 0 8px;
+  font-size: var(--text-m);
+  font-weight: 800;
 }
 
 .spa-note p {
-  margin: 0 0 0.5rem;
-  color: var(--ink-muted);
+  margin: 0 0 8px;
   max-width: 68ch;
   text-wrap: pretty;
 }
@@ -106,14 +109,14 @@ summary {
 
 .shot-cell img {
   display: block;
-  width: 9rem;
+  width: 144px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
 }
 
 .found-on {
   display: block;
   color: var(--ink-muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-s);
   overflow-wrap: anywhere;
 }

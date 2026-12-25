@@ -26,7 +26,7 @@
             <input id="url" name="url" type="url" inputmode="url" autocomplete="url"
                    placeholder="https://" aria-describedby="url-hint"
                    [ngModel]="form.url()" (ngModelChange)="form.edit(form.url, $event)" />
-            <span class="hint" id="url-hint">It needs to be public, so not on a private network.</span>
+            <span class="hint" id="url-hint">It needs to be public, so not on a private network</span>
           </div>
         }
         @case (2) {
@@ -59,7 +59,7 @@
                      autocapitalize="off" placeholder="#menu-toggle" aria-describedby="selector-hint"
                      [ngModel]="form.selector()" (ngModelChange)="form.edit(form.selector, $event)" />
               <span class="hint" id="selector-hint">
-                Right-click it on your page and choose Inspect to find this.
+                Right-click it on your page and choose Inspect to find this
               </span>
             </div>
           }
@@ -67,13 +67,13 @@
         @case (3) {
           <p class="summary">
             @if (form.sample()) {
-              We'll tap <strong>the menu on our sample page</strong> and time how long the page
+              We’ll tap <strong>the menu on our sample page</strong> and time how long the page
               takes to react.
             } @else if (form.scan()) {
-              We'll find <strong>the slowest element</strong> and time how long the page takes to
+              We’ll find <strong>the slowest element</strong> and time how long the page takes to
               react.
             } @else {
-              We'll tap <strong>{{ form.selector().trim() }}</strong> and time how long the page takes
+              We’ll tap <strong>{{ form.selector().trim() }}</strong> and time how long the page takes
               to react.
             }
           </p>
@@ -116,7 +116,7 @@
             <details class="wide">
               <summary>What does “slower” mean here?</summary>
               <p>
-                When you tap, the phone has to run the page's code before anything changes. A new
+                When you tap, the phone has to run the page’s code before anything changes. A new
                 phone does that work quickly. An old one needs longer for the same work, so the
                 same tap feels slow.
               </p>
@@ -134,11 +134,11 @@
             <div class="field">
               <span class="label">How many taps?</span>
               <div class="stepper" role="group" aria-label="Number of taps">
-                <button type="button" aria-label="Fewer taps" (click)="form.changeTaps(-1)">−</button>
+                <button type="button" class="btn" aria-label="Fewer taps" (click)="form.changeTaps(-1)">−</button>
                 <output aria-live="polite">{{ form.repeats() }}</output>
-                <button type="button" aria-label="More taps" (click)="form.changeTaps(1)">+</button>
+                <button type="button" class="btn" aria-label="More taps" (click)="form.changeTaps(1)">+</button>
               </div>
-              <span class="hint">You get the middle result.</span>
+              <span class="hint">You get the middle result</span>
             </div>
           </div>
         }
@@ -146,19 +146,19 @@
 
       <div class="actions">
         @if (form.step() > 1) {
-          <button type="button" class="quiet" (click)="back()">Back</button>
+          <button type="button" class="btn" (click)="back()">Back</button>
         }
-        <button type="submit" [disabled]="form.submitting()">
+        <button type="submit" class="btn btn-primary" [disabled]="form.submitting()">
           {{ form.step() < 3 ? 'Next' : form.submitting() ? 'Starting…' : 'Start the test' }}
         </button>
         @if (form.step() === 1) {
-          <button type="button" class="quiet" (click)="trySample()">Try a sample page</button>
+          <button type="button" class="btn" (click)="trySample()">Try a sample page</button>
         }
       </div>
 
       <p class="problem" role="alert">{{ form.problem() }}</p>
     </div>
 
-    <app-phone />
+    <app-phone [ring]="ring()" />
   </form>
 }

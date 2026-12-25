@@ -53,7 +53,7 @@ ol {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 8px;
 }
 
 .value {
@@ -76,23 +76,10 @@ ol {
   max-width: 100%;
 }
 
-.tag {
-  padding: 4px 14px;
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 14px;
-  font-weight: 700;
-}
-
 h1 {
   max-width: 100%;
   margin: 0;
-  font-size: clamp(36px, 4.6vw, 54px);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.06;
   overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 .quiet {
@@ -100,49 +87,48 @@ h1 {
 }
 
 .where {
-  font-size: 17px;
   overflow-wrap: anywhere;
 }
 
 .small {
   max-width: 440px;
-  font-size: 14px;
+  font-size: var(--text-s);
   text-wrap: pretty;
 }
 
 .element-shot {
   max-width: 100%;
   max-height: 160px;
-  border-radius: 16px;
+  border-radius: var(--radius-m);
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px 22px;
-  font-size: 14px;
+  gap: 8px 24px;
+  font-size: var(--text-s);
 }
 
 .legend li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .swatch {
   width: 16px;
   height: 16px;
-  border-radius: 5px;
+  border-radius: 4px;
 }
 
 .findings {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
   min-width: 0;
-  padding: 28px;
-  border-radius: 36px;
+  padding: 32px;
+  border-radius: var(--radius-l);
   background: var(--surface);
 }
 
@@ -155,42 +141,44 @@ h1 {
 .pills button {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 16px 0 6px;
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 2px var(--line);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 700;
+  gap: 8px;
+  padding: 0 16px 0 8px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--ink-muted);
+  font-weight: 600;
+  transition: background-color 150ms var(--ease);
+}
+
+.pills button:hover {
+  background: var(--surface-sunken);
 }
 
 .pills span {
-  width: 32px;
+  width: 28px;
   border-radius: 50%;
   background: var(--surface-sunken);
   color: var(--ink);
-  line-height: 32px;
+  font-size: var(--text-s);
+  line-height: 28px;
 }
 
 .pills .seen span {
-  background: #9fe3d6;
+  background: var(--quick);
 }
 
 .pills .on {
   background: var(--ink);
-  box-shadow: none;
   color: var(--surface);
 }
 
 .pills .on span {
-  background: #ff8364;
+  background: var(--coral);
 }
 
 h2 {
   margin: 0;
-  font-size: clamp(28px, 3vw, 36px);
-  font-weight: 800;
+  font-size: var(--title);
   letter-spacing: -0.025em;
   line-height: 1.15;
   outline: none;
@@ -199,16 +187,15 @@ h2 {
 .finding {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  min-height: 230px;
-  font-size: 17px;
+  gap: 20px;
+  min-height: 232px;
 }
 
 .bar {
   display: flex;
   gap: 2px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--radius-m);
   overflow: hidden;
 }
 
@@ -220,8 +207,7 @@ h2 {
 .scripts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  font-size: 16px;
+  gap: 12px;
 }
 
 .parts li {
@@ -232,15 +218,16 @@ h2 {
 
 .parts strong {
   margin-left: auto;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .scripts li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 16px;
+  gap: 4px 16px;
   padding: 16px 20px;
-  border-radius: 18px;
+  border-radius: var(--radius-m);
   background: var(--page);
 }
 
@@ -250,7 +237,7 @@ h2 {
 }
 
 .file {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .by {
@@ -262,7 +249,7 @@ h2 {
   gap: 12px;
   height: 112px;
   padding: 16px 20px;
-  border-radius: 18px;
+  border-radius: var(--radius-m);
   background: var(--surface-sunken);
 }
 
@@ -287,7 +274,7 @@ h2 {
 
 .after {
   align-self: flex-end;
-  background: #ffd9a8;
+  background: var(--fair);
 }
 
 .actions {
@@ -296,31 +283,13 @@ h2 {
   gap: 12px;
 }
 
-.next,
-.back {
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding: 0 28px;
-  border-radius: 999px;
-  color: var(--ink);
-  font-weight: 700;
-}
-
 .next {
   margin-left: auto;
-  background: #ff8364;
-  font-size: 17px;
-  text-decoration: none;
 }
 
-.back {
-  border: 2px solid var(--ink);
-  background: var(--surface);
-}
-
-button:focus-visible,
-.next:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
+@media (max-width: 560px) {
+  .findings {
+    padding: 24px 20px;
+    border-radius: 24px;
+  }
 }

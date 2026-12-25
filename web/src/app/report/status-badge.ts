@@ -7,12 +7,8 @@ import type { RunStatus } from '../api/api.types';
   template: `<span class="badge" [class]="tone()">{{ label() }}</span>`,
   styles: `
     .badge {
-      display: inline-block;
-      padding: 0.15rem 0.55rem;
-      border-radius: 999px;
-      font-size: 0.8rem;
+      font-size: var(--text-m);
       font-weight: 600;
-      border: 1px solid currentColor;
       white-space: nowrap;
     }
     .queued { color: var(--ink-muted); }

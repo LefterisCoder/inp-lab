@@ -6,12 +6,13 @@
 </p>
 
 <ul class="facts" aria-label="The short version">
-  <li><strong>What</strong> The time from a tap until the screen can show a change.</li>
-  <li><strong>Good</strong> 200 ms or less. Over 500 ms is poor.</li>
-  <li><strong>Who</strong> Real visitors, on their own phones and connections.</li>
-  <li><strong>Since</strong> A Google Core Web Vital since March 2024.</li>
+  <li class="limit"><strong>200 ms</strong> or less is good. Over 500 ms is poor.</li>
+  <li><strong>What it times</strong> From a tap until the screen can show a change</li>
+  <li><strong>Who it comes from</strong> Real visitors, on their own phones and connections</li>
+  <li><strong>Since when</strong> A Google Core Web Vital since March 2024</li>
 </ul>
 
+<div class="guide">
 <nav class="contents" aria-label="On this page">
   @for (section of sections; track section.id) {
     <a [routerLink]="[]" [fragment]="section.id">{{ section.title }}</a>
@@ -364,8 +365,9 @@
     </ul>
   </section>
 </article>
+</div>
 
 <div class="try">
   <p>Now see how your own page does.</p>
-  <a routerLink="/">Test a page</a>
+  <a class="btn btn-primary" routerLink="/">Test a page</a>
 </div>

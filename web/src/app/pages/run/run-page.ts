@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { isTerminal } from '../../api/api.types';
+import { runName } from '../../api/page-name';
+import { throttlingLabel } from '../../api/throttling-labels';
 import { MeasuringNow } from '../../report/measuring-now';
 import { ReportView } from '../../report/report-view';
 import { StatusBadge } from '../../report/status-badge';
@@ -19,6 +21,8 @@ export class RunPage {
   private readonly store = inject(RunsStore);
 
   protected readonly run = this.store.run;
+  protected readonly runName = runName;
+  protected readonly throttlingLabel = throttlingLabel;
 
   protected readonly waiting = computed(
     () => this.run.hasValue() && !isTerminal(this.run.value().status),

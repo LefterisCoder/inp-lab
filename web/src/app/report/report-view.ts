@@ -13,12 +13,11 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Report } from '../api/api.types';
+import { pageName } from '../api/page-name';
 import { throttlingLabel } from '../api/throttling-labels';
+import { QUICK_MS, SLOW_MS, verdictOf } from '../api/verdict';
 import { ReportDetails } from './report-details';
 
-/** Google's INP limits: quick up to the first, slow past the second. */
-const QUICK_MS = 200;
-const SLOW_MS = 500;
 /** Where the dial's slow arc ends; anything slower stays at its end. */
 const DIAL_END_MS = 800;
 
@@ -72,9 +71,9 @@ export class ReportView {
   });
 
   protected readonly headline = computed(() => {
-    const ms = this.median() ?? 0;
-    const verdict =
-      ms <= QUICK_MS ? 'is quick' : ms <= SLOW_MS ? 'could be quicker' : 'is slow to react';
+    const verdict = { quick: 'is quick', fair: 'could be quicker', slow: 'is slow to react' }[
+      verdictOf(this.median())
+    ];
     return `${this.elementName()} ${verdict}`;
   });
 
@@ -100,7 +99,7 @@ export class ReportView {
 
   protected readonly page = computed(() => {
     const { kind, title } = this.report().target;
-    return kind === 'url' ? title.replace(/^https?:\/\//i, '').replace(/\/$/, '') : 'Our sample page';
+    return kind === 'url' ? pageName(title) : 'Our sample page';
   });
 
   protected readonly taps = computed(() => {
@@ -150,7 +149,7 @@ export class ReportView {
   protected readonly titles = computed(() => [
     'Where the time went',
     // A quick tap has code behind it too, but nothing that needs fixing.
-    (this.median() ?? 0) > QUICK_MS ? 'Fix this first' : 'What ran',
+    verdictOf(this.median()) === 'quick' ? 'What ran' : 'Fix this first',
     this.moved() ? 'Something moved' : 'Nothing moved',
   ]);
 

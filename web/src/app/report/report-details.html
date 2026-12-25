@@ -3,7 +3,7 @@
     <h2>What the scan tried</h2>
     <p class="note">
       Nothing was named in advance. Each interactive element was tapped once, and the
-      slowest was then measured properly — that is where the numbers above come from.
+      slowest was then measured properly. That is where the numbers above come from.
       Links that lead to another page are skipped, because tapping one times a page load
       rather than an interaction. Where a tap opened a route of a single-page app, a few
       elements there were tried as well.
@@ -74,7 +74,7 @@
           single-page app. That matters for what the real metrics will say.
         </p>
         <p>
-          In Google's official scores, <strong>INP and CLS do not reset on a route change</strong>. The
+          In Google’s official scores, <strong>INP and CLS do not reset on a route change</strong>. The
           document never unloads, so interactions and layout shifts on
           <code>{{ report().target.routeChangedTo ?? 'a later route' }}</code> keep counting toward
           the page a visitor first landed on. One slow route can therefore define the score
@@ -100,8 +100,7 @@
     @if (summary().topScripts.length === 0) {
       <p class="note">
         No script was blamed. Chromium only attributes work in animation frames longer than
-        50 ms, so a fast interaction legitimately names nothing — that is a good sign here,
-        not missing data.
+        50 ms, so a fast tap names nothing. That is a good sign, not missing data.
       </p>
     } @else {
       <div class="table-scroll">
@@ -152,7 +151,7 @@
     </div>
 
     @if (shiftExcluded()) {
-      <p class="note" style="margin-top: 1rem">
+      <p class="note">
         <strong>These disagree on purpose.</strong> The interaction pushed content down, but
         the browser marked that shift as caused by recent input, so it scores zero CLS. That
         is correct for the metric and useless for diagnosis, which is why both are shown.

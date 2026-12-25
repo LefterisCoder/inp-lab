@@ -45,6 +45,12 @@ export class SubmitPage {
       ['Which page should we test?', 'What should we tap?', 'Ready to tap?'][this.form.step() - 1],
   );
 
+  /** The drawing shows what is about to happen: nothing yet, every element, or just one. */
+  protected readonly ring = computed(() => {
+    if (this.form.step() === 1) return 'none';
+    return this.form.scan() && !this.form.sample() ? 'each' : 'one';
+  });
+
   constructor() {
     // The store outlives this page, so an API that was down last time gets another chance.
     if (this.form.catalog.error()) this.form.catalog.reload();

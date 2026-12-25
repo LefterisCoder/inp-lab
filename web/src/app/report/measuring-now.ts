@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import type { Run } from '../api/api.types';
+import { runName } from '../api/page-name';
 import { Phone } from '../phone/phone';
 import { InpFacts } from './inp-facts.component';
 
@@ -64,10 +65,7 @@ export class MeasuringNow implements OnDestroy {
     return oldPhone || this.run().repeats > 10 ? '1 to 3 minutes' : 'a minute';
   });
 
-  protected readonly target = computed(() => {
-    const { url, scenario } = this.run();
-    return url?.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') ?? scenario;
-  });
+  protected readonly target = computed(() => runName(this.run()));
 
   /** One piece per element while scanning, then one per tap, practice included. */
   protected readonly pieces = computed<Piece[]>(() => {
@@ -108,11 +106,11 @@ export class MeasuringNow implements OnDestroy {
     if (progress?.total && progress.phase === 'measuring') {
       return progress.warmups > 0
         ? 'The first tap is practice and does not count. You get the middle of the rest.'
-        : 'You get the middle of all the taps.';
+        : 'You get the middle of all the taps';
     }
     return this.finds()
-      ? 'We tap each element once, then test the slowest.'
-      : 'We tap it a few times and take the middle result.';
+      ? 'We tap each element once, then test the slowest'
+      : 'We tap it a few times and take the middle result';
   });
 
   protected readonly routes = computed(() => this.run().progress?.routes ?? []);

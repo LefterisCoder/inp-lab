@@ -32,9 +32,9 @@ import { INP_FACTS } from './inp-facts';
     section {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding: 18px 20px 22px 26px;
-      border-radius: 28px;
+      gap: 12px;
+      padding: 24px;
+      border-radius: var(--radius-l);
       background: var(--surface);
       text-align: left;
     }
@@ -48,14 +48,13 @@ import { INP_FACTS } from './inp-facts';
     h2 {
       margin: 0;
       color: var(--ink-muted);
-      font-size: 15px;
+      font-size: var(--text-m);
       font-weight: 600;
     }
     .pager span {
       min-width: 44px;
       text-align: center;
-      font-size: 15px;
-      font-weight: 600;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
     button {
@@ -67,28 +66,27 @@ import { INP_FACTS } from './inp-facts';
       border-radius: 50%;
       background: var(--page);
       color: var(--ink);
+      transition: background-color 150ms var(--ease);
     }
-    button:focus-visible {
-      outline: 3px solid var(--accent);
-      outline-offset: 3px;
+    button:hover {
+      background: var(--line);
     }
     svg {
       width: 20px;
       fill: none;
       stroke: currentColor;
-      stroke-width: 2.5;
+      stroke-width: 2;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
     .fact {
-      min-height: 82px;
+      min-height: 80px;
     }
     h3 {
       margin: 0 0 4px;
-      font-size: 20px;
+      font-size: var(--text-xl);
       font-weight: 800;
       line-height: 1.3;
-      letter-spacing: -0.01em;
     }
     p {
       margin: 0;
@@ -96,7 +94,7 @@ import { INP_FACTS } from './inp-facts';
     }
     @media (max-width: 480px) {
       .fact {
-        min-height: 106px;
+        min-height: 104px;
       }
     }
   `,

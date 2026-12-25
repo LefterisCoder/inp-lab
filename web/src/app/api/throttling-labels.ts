@@ -8,29 +8,29 @@ export const PHONES = {
   old: {
     label: 'Old phone',
     example: 'Nokia G21',
-    hint: 'About 10 times slower than a new phone.',
+    hint: 'About 10 times slower than a new phone',
   },
   everyday: {
     label: 'Everyday phone',
     example: 'Galaxy A16',
-    hint: 'About 4 times slower than a new phone.',
+    hint: 'About 4 times slower than a new phone',
   },
   new: {
     label: 'New phone',
     example: 'iPhone 18 Pro',
-    hint: 'About as fast as phones get today.',
+    hint: 'About as fast as phones get today',
   },
   desktop: {
     label: 'Desktop computer',
     example: null,
-    hint: 'As fast as a new phone, with a big screen.',
+    hint: 'As fast as a new phone, with a big screen',
   },
 } satisfies Record<string, Choice & { example: string | null }>;
 
 export const CONNECTIONS = {
-  slow4g: { label: 'Slow 4G', hint: 'A weak signal, on a train or in a crowd.' },
-  good4g: { label: 'Good 4G', hint: 'Outside, with a good signal.' },
-  wifi: { label: 'Fast Wi-Fi', hint: 'At home, with nothing slowing it down.' },
+  slow4g: { label: 'Slow 4G', hint: 'A weak signal, on a train or in a crowd' },
+  good4g: { label: 'Good 4G', hint: 'Outside, with a good signal' },
+  wifi: { label: 'Fast Wi-Fi', hint: 'At home, with nothing slowing it down' },
 } satisfies Record<string, Choice>;
 
 export type Phone = keyof typeof PHONES;
