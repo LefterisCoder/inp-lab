@@ -88,14 +88,16 @@ public class RunRepository {
     }
 
     /** Fails runs that were accepted but never reported back, so nothing hangs forever. */
-    public int failStaleRuns(Instant cutoff, String reason) {
+    public int failStaleRuns(Instant startedCutoff, Instant queuedCutoff, String reason) {
         return jdbc.sql("""
                 UPDATE runs
                 SET status = 'FAILED', error_message = :reason, finished_at = now()
-                WHERE status IN ('QUEUED', 'RUNNING') AND created_at < :cutoff
+                WHERE (status = 'RUNNING' AND started_at < :startedCutoff)
+                   OR (status = 'QUEUED' AND created_at < :queuedCutoff)
                 """)
                 .param("reason", reason)
-                .param("cutoff", java.sql.Timestamp.from(cutoff))
+                .param("startedCutoff", java.sql.Timestamp.from(startedCutoff))
+                .param("queuedCutoff", java.sql.Timestamp.from(queuedCutoff))
                 .update();
     }
 

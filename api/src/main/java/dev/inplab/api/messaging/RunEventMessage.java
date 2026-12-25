@@ -18,7 +18,9 @@ public record RunEventMessage(
         /** Set only on a progress event: how many passes are done, out of how many. */
         @Nullable Integer completed,
         @Nullable Integer total,
-        @Nullable Integer warmups) {
+        @Nullable Integer warmups,
+        /** Set only on a progress event: what is happening, in words for whoever is waiting. */
+        @Nullable String note) {
 
     public static final String STATUS_STARTED = "started";
     public static final String STATUS_PROGRESS = "progress";
@@ -33,9 +35,9 @@ public record RunEventMessage(
         return STATUS_PROGRESS.equals(status);
     }
 
-    /** Progress is only usable when the worker sent all three counts. */
+    /** Progress needs all three counts; a total of zero means the page is still being searched. */
     public boolean hasUsableProgress() {
-        return completed != null && total != null && warmups != null && total > 0;
+        return completed != null && total != null && warmups != null && total >= 0;
     }
 
     public boolean isCompleted() {

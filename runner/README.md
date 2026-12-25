@@ -39,7 +39,7 @@ Absolute numbers depend on the machine; the comparisons between scenarios do not
 | Option | Meaning |
 |---|---|
 | `--scenario <name>` | Which page and interaction to replay. Required for the CLI. |
-| `--throttling <name>` | `mobile-slow-4g` (default), `mobile-cpu-only`, `none` |
+| `--throttling <name>` | `mobile-slow-4g` (default), or any other phone and connection; `--list` names them all |
 | `--repeats <n>` | Measured runs, reported as a median. Default 5. |
 | `--warmups <n>` | Runs discarded before measuring. Default 1. |
 | `--out <path>` | Write the JSON report to a file. |

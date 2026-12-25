@@ -42,8 +42,10 @@ inplab:
     started-routing-key: run.started
     progress-routing-key: run.progress
     finished-routing-key: run.finished
-  # A run that never reports back is eventually given up on by the API.
-  run-timeout: 10m
+  # A run that never reports back is eventually given up on by the API. Counted from when it
+  # started: waiting behind other people's runs is not the run's fault.
+  run-timeout: 20m
+  queue-timeout: 3h
 
   limits:
     # A run costs roughly twenty seconds of a CPU core, and workers take one at a time.

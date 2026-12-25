@@ -33,8 +33,11 @@ export interface RunProgress {
   /** "scanning" while probing candidates, "measuring" during the real repeats. */
   phase: 'scanning' | 'measuring';
   completed: number;
+  /** Zero until a scan has searched the page. */
   total: number;
   warmups: number;
+  /** What is happening right now, in words for whoever is waiting. */
+  note: string;
 }
 
 export interface RunCompleted {

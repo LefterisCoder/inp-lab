@@ -36,6 +36,7 @@ public class RunService {
     private final ObjectMapper objectMapper;
     private final RunEventStreams streams;
     private final Duration runTimeout;
+    private final Duration queueTimeout;
 
     RunService(
             RunRepository repository,
@@ -45,7 +46,8 @@ public class RunService {
             RunLimits limits,
             ObjectMapper objectMapper,
             RunEventStreams streams,
-            @Value("${inplab.run-timeout}") Duration runTimeout) {
+            @Value("${inplab.run-timeout}") Duration runTimeout,
+            @Value("${inplab.queue-timeout}") Duration queueTimeout) {
         this.repository = repository;
         this.publisher = publisher;
         this.catalog = catalog;
@@ -54,6 +56,7 @@ public class RunService {
         this.objectMapper = objectMapper;
         this.streams = streams;
         this.runTimeout = runTimeout;
+        this.queueTimeout = queueTimeout;
     }
 
     /**
@@ -169,7 +172,8 @@ public class RunService {
                                 event.phase() == null ? "measuring" : event.phase(),
                                 requireNonNull(event.completed()),
                                 requireNonNull(event.total()),
-                                requireNonNull(event.warmups())))));
+                                requireNonNull(event.warmups()),
+                                event.note()))));
     }
 
     private boolean applyCompletion(RunEventMessage event) {
@@ -189,9 +193,10 @@ public class RunService {
     public void failStaleRuns() {
         var failed = repository.failStaleRuns(
                 Instant.now().minus(runTimeout),
-                "no result within " + runTimeout);
+                Instant.now().minus(queueTimeout),
+                "The test took too long, so it was given up on.");
         if (failed > 0) {
-            log.warn("Failed {} run(s) that never reported back within {}", failed, runTimeout);
+            log.warn("Failed {} run(s): not finished within {}, or not started within {}", failed, runTimeout, queueTimeout);
         }
     }
 

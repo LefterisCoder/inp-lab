@@ -26,6 +26,8 @@ const INTERACTION_TIMEOUT_MS = 15_000;
 // A probe is one of many, so an element that will not take a tap should give up quickly
 // rather than holding the whole scan up.
 const PROBE_INTERACTION_TIMEOUT_MS = 5_000;
+// Long enough for a tap with nothing in its way; the second try gets the full time.
+const FIRST_TRY_TIMEOUT_MS = 2_000;
 // How long to give an app that draws itself after the page has loaded.
 const LATE_ELEMENT_TIMEOUT_MS = 10_000;
 // A content site can have hundreds of links; the ones worth tapping come first.
@@ -53,9 +55,12 @@ export interface MeasureOptions {
 }
 
 export interface MeasureProgress {
+  /** What is happening right now, in words for whoever is waiting. */
+  readonly note: string;
   /** "scanning" while probing candidates, "measuring" during the real repeats. */
   readonly phase: 'scanning' | 'measuring';
   readonly completed: number;
+  /** Zero until the page has been searched for elements. */
   readonly total: number;
   readonly warmups: number;
 }
@@ -109,7 +114,10 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
  * headline numbers and the script attribution all come from the repeats that follow.
  */
 async function scanThenMeasure(browser: Browser, options: MeasureOptions): Promise<MeasureOutcome> {
-  const candidates = await discoverCandidates(browser, options);
+  const tellScan = (completed: number, total: number, note: string) =>
+    options.onProgress?.({ phase: 'scanning', completed, total, warmups: 0, note });
+
+  const candidates = await discoverCandidates(browser, options, (note) => tellScan(0, 0, note));
   if (candidates.length === 0) {
     throw new Error(
       'Nothing on the page could be tapped. Links that lead to another page are skipped, ' +
@@ -118,28 +126,29 @@ async function scanThenMeasure(browser: Browser, options: MeasureOptions): Promi
   }
 
   const probed: ElementResult[] = [];
+  let before = `Found ${candidates.length} ${candidates.length === 1 ? 'thing' : 'things'} to tap.`;
   for (const [index, candidate] of candidates.entries()) {
-    options.onProgress?.({
-      phase: 'scanning',
-      completed: index,
-      total: candidates.length,
-      warmups: 0,
-    });
-    probed.push(await probe(browser, options, candidate));
+    const tell = (note: string) => tellScan(index, candidates.length, note);
+    tell(`${before} Loading the page again for “${candidate.label}”.`);
+    const result = await probe(browser, options, candidate, tell);
+    probed.push(result);
+    before =
+      result.skipped === null
+        ? `“${result.label}” ${tookWords(result.latencyMs)}.`
+        : `“${result.label}” could not be timed.`;
   }
-  options.onProgress?.({
-    phase: 'scanning',
-    completed: candidates.length,
-    total: candidates.length,
-    warmups: 0,
-  });
+  tellScan(candidates.length, candidates.length, `${before} Picking the slowest.`);
 
   // An element can pass its one probe and still fail a repeat. That rules out the element,
   // not the page, so the next slowest is measured instead.
   for (let slowest = pickSlowest(probed); slowest !== null; slowest = pickSlowest(probed)) {
-    const { selector } = slowest;
+    const { selector, label, latencyMs } = slowest;
+    const intro =
+      latencyMs === null
+        ? `Everything was quick, so we test “${label}” properly.`
+        : `“${label}” was the slowest at ${Math.round(latencyMs)} ms. Now we test it properly.`;
     try {
-      const measured = await measurePasses(browser, options, selector);
+      const measured = await measurePasses(browser, options, selector, `“${label}”`, intro);
       return {
         ...measured,
         chromiumVersion: browser.version(),
@@ -178,11 +187,17 @@ function bySlowestFirst(a: ElementResult, b: ElementResult): number {
   return b.shiftAfterInteraction - a.shiftAfterInteraction;
 }
 
-async function discoverCandidates(browser: Browser, options: MeasureOptions): Promise<Candidate[]> {
+async function discoverCandidates(
+  browser: Browser,
+  options: MeasureOptions,
+  tell: (note: string) => void,
+): Promise<Candidate[]> {
   const context = await newContext(browser, options);
   try {
     // Under the same throttling as the taps, so both meet the page in the same state.
+    tell('Loading the page for the first time.');
     const page = await openPage(context, options);
+    tell('Looking for things to tap.');
 
     // An app that draws itself after load may have nothing on screen yet.
     const deadline = Date.now() + LATE_ELEMENT_TIMEOUT_MS;
@@ -198,6 +213,7 @@ async function discoverCandidates(browser: Browser, options: MeasureOptions): Pr
     if (reachable.length === MAX_CANDIDATES || !(await page.evaluate(hideConsentDialogs))) {
       return reachable;
     }
+    tell('Looking behind the cookie dialog.');
     // What the dialog covered comes first; its own buttons take the places left over.
     const behind = await reachableCandidates(page, found);
     return [...new Set([...behind, ...reachable])].slice(0, MAX_CANDIDATES);
@@ -230,6 +246,7 @@ async function probe(
   browser: Browser,
   options: MeasureOptions,
   candidate: Candidate,
+  tell: (note: string) => void,
 ): Promise<ElementResult> {
   const base = {
     selector: candidate.selector,
@@ -244,6 +261,8 @@ async function probe(
       browser,
       options,
       candidate.selector,
+      `“${candidate.label}”`,
+      tell,
       PROBE_INTERACTION_TIMEOUT_MS,
       true,
     );
@@ -273,6 +292,11 @@ async function probe(
   }
 }
 
+/** How long a tap took, as the end of a sentence. */
+function tookWords(latencyMs: number | null): string {
+  return latencyMs === null ? 'was too quick to time' : `took ${Math.round(latencyMs)} ms`;
+}
+
 const LOADED_ANOTHER_PAGE = 'tapping it loaded another page';
 
 /** Turns a probe's failure into something worth reading in the report. */
@@ -293,6 +317,8 @@ async function measurePasses(
   browser: Browser,
   options: MeasureOptions,
   selector: string,
+  name = 'the element',
+  intro = 'Loading the page.',
 ): Promise<Pick<MeasureOutcome, 'runs' | 'elementScreenshot' | 'consentHidden'>> {
   const runs: RunResult[] = [];
   let elementScreenshot: string | null = null;
@@ -301,19 +327,22 @@ async function measurePasses(
 
   // One run at a time: concurrent pages would contend for the same CPU budget and
   // make the throttling meaningless.
+  const tellPass = (completed: number, note: string) =>
+    options.onProgress?.({ phase: 'measuring', completed, total, warmups: options.warmups, note });
   for (let index = 0; index < total; index++) {
-    options.onProgress?.({
-      phase: 'measuring',
-      completed: index,
-      total,
-      warmups: options.warmups,
-    });
+    const tell = (note: string) => tellPass(index, note);
+    const last = runs.at(-1);
+    const before = last ? `That tap ${tookWords(last.latencyMs)}.` : 'Practice done.';
+    tell(index === 0 ? intro : `${before} Loading a fresh copy of the page.`);
     // Only the first pass is photographed: every pass loads the same page.
-    let outcome = await runOnce(browser, options, selector, INTERACTION_TIMEOUT_MS, index === 0);
+    const pass = () =>
+      runOnce(browser, options, selector, name, tell, INTERACTION_TIMEOUT_MS, index === 0);
+    let outcome = await pass();
     // A server-rendered app's links load a page until its scripts take over, so a tap that
     // came a moment too early says nothing about the next one.
     for (let retry = 0; outcome.documentReloaded && retry < MAX_RELOAD_RETRIES; retry++) {
-      outcome = await runOnce(browser, options, selector, INTERACTION_TIMEOUT_MS, index === 0);
+      tell('That tap opened another page. Trying it again.');
+      outcome = await pass();
     }
     elementScreenshot ??= outcome.screenshot;
     consentHidden ||= outcome.consentHidden;
@@ -328,7 +357,7 @@ async function measurePasses(
     runs.push(run);
     options.onRun?.(run, options.repeats);
   }
-  options.onProgress?.({ phase: 'measuring', completed: total, total, warmups: options.warmups });
+  tellPass(total, 'Working out what the numbers say.');
   return { runs, elementScreenshot, consentHidden };
 }
 
@@ -360,6 +389,11 @@ async function newContext(browser: Browser, options: MeasureOptions): Promise<Br
   });
 }
 
+/** The waits were tuned at a 4x slowdown; a slower phone needs proportionally longer. */
+function patience({ cpuRate }: ThrottlingProfile): number {
+  return Math.max(1, cpuRate / 4);
+}
+
 /** Loads the target under the run's throttling and lets it settle. */
 async function openPage(context: BrowserContext, options: MeasureOptions): Promise<Page> {
   const { target, throttling, origin } = options;
@@ -380,10 +414,10 @@ async function openPage(context: BrowserContext, options: MeasureOptions): Promi
 
   const response = await page.goto(targetHref(target, origin), {
     waitUntil: 'load',
-    timeout: NAVIGATION_TIMEOUT_MS,
+    timeout: NAVIGATION_TIMEOUT_MS * patience(throttling),
   });
   assertLandedWhereExpected(target, page.url(), response?.status());
-  await page.waitForTimeout(targetSettleMs(target));
+  await page.waitForTimeout(targetSettleMs(target) * patience(throttling));
   return page;
 }
 
@@ -391,10 +425,12 @@ async function runOnce(
   browser: Browser,
   options: MeasureOptions,
   selector: string,
-  interactionTimeoutMs = INTERACTION_TIMEOUT_MS,
-  capture = false,
+  name: string,
+  tell: (note: string) => void,
+  interactionTimeoutMs: number,
+  capture: boolean,
 ): Promise<PassOutcome> {
-  const { target } = options;
+  const { target, throttling } = options;
   const context = await newContext(browser, options);
 
   try {
@@ -410,7 +446,7 @@ async function runOnce(
         throw new Error(`Nothing on the page matches "${selector}".`);
       });
       // It has only just been drawn, so its script may not be listening yet.
-      await page.waitForTimeout(targetSettleMs(target));
+      await page.waitForTimeout(targetSettleMs(target) * patience(throttling));
     }
 
     let consentHidden =
@@ -426,25 +462,29 @@ async function runOnce(
     });
 
     // Before the mark, so nothing the screenshot costs lands inside the interaction.
-    const screenshot = capture ? await captureElement(page, selector) : null;
+    let screenshot = capture ? await captureElement(page, selector) : null;
 
-    const tap = async () => {
+    const tap = async (timeoutMs: number) => {
       await page.evaluate(() => {
         if (window.__inpLab) window.__inpLab.interactionMark = performance.now();
       });
-      await element.tap({ timeout: interactionTimeoutMs });
+      await element.tap({ timeout: timeoutMs * patience(throttling) });
     };
     try {
-      await tap();
-    } catch (error) {
+      await tap(FIRST_TRY_TIMEOUT_MS);
+    } catch {
       // A cookie dialog can arrive between the check above and the tap it then blocks.
-      if (!(await page.evaluate(hideConsentDialogs))) throw error;
-      consentHidden = true;
-      await tap();
+      if (await page.evaluate(hideConsentDialogs)) {
+        consentHidden = true;
+        // The first picture may well be of the dialog.
+        if (capture) screenshot = await captureElement(page, selector);
+      }
+      await tap(interactionTimeoutMs);
     }
 
+    tell(`Tapped ${name}. Watching how the page reacts.`);
     // Long enough for late shifts and the final frame to be observed.
-    await page.waitForTimeout(targetQuietMs(target));
+    await page.waitForTimeout(targetQuietMs(target) * patience(throttling));
 
     const stampSurvived = await page.evaluate(
       (stamp) => (window as unknown as Record<string, string>)['__inpLabDocument'] === stamp,

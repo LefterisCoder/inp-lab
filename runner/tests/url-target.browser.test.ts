@@ -248,6 +248,28 @@ describe('a single-page app', () => {
   }, 180_000);
 });
 
+describe('telling whoever is waiting', () => {
+  it('says what it is doing at every stage, and how the last tap went', async () => {
+    const notes: string[] = [];
+    await measureScenario({
+      target: urlTarget(await pretendPublic('/mixed-page/'), null),
+      throttling: findThrottling('none'),
+      origin: server.origin,
+      repeats: 1,
+      warmups: 0,
+      onProgress: ({ total, note }) => notes.push(`${total} ${note}`),
+    });
+
+    // Nothing is counted until the page has been searched.
+    expect(notes[0]).toBe('0 Loading the page for the first time.');
+    const all = notes.join('\n');
+    expect(all).toMatch(/Found \d+ things to tap/);
+    expect(all).toContain('Tapped “Expensive”. Watching how the page reacts.');
+    expect(all).toMatch(/“Expensive” took \d+ ms/);
+    expect(all).toMatch(/“Expensive” was the slowest at \d+ ms/);
+  }, 120_000);
+});
+
 describe('a page whose taps do not always land the same way', () => {
   /** Serves a page that can change from one load to the next, which a fixture cannot. */
   async function scanPage(html: (load: number) => string) {

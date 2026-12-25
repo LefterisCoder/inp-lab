@@ -2,6 +2,7 @@ package dev.inplab.api.catalog;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -25,10 +26,26 @@ public class Catalog {
             new Scenario("late-shift", "Menu followed by a late advert",
                     "Low latency, but a banner lands after the input window and counts as CLS."));
 
-    private static final List<Throttling> THROTTLING = List.of(
-            new Throttling("mobile-slow-4g", "Lighthouse's mobile preset: 4x CPU slowdown and slow 4G."),
-            new Throttling("mobile-cpu-only", "4x CPU slowdown with no network shaping, for comparing handler cost."),
-            new Throttling("none", "No throttling: a desktop baseline, far faster than real phones."));
+    /** Every phone on every connection, in the runner's order. */
+    private static final List<Throttling> THROTTLING = Stream.of(
+                    onEveryConnection("a Nokia G21 (10x CPU slowdown)",
+                            "old-phone-slow-4g", "old-phone-good-4g", "old-phone-wifi"),
+                    onEveryConnection("a Samsung Galaxy A16 (4x CPU slowdown)",
+                            "mobile-slow-4g", "mobile-good-4g", "mobile-cpu-only"),
+                    onEveryConnection("an iPhone 18 Pro (no CPU slowdown)",
+                            "new-phone-slow-4g", "new-phone-good-4g", "new-phone-wifi"),
+                    onEveryConnection("a fast desktop computer (no CPU slowdown)",
+                            "desktop-slow-4g", "desktop-good-4g", "none"))
+            .flatMap(List::stream)
+            .toList();
+
+    private static List<Throttling> onEveryConnection(String like, String slow4g, String good4g, String wifi) {
+        var about = "About as fast as " + like + ", on ";
+        return List.of(
+                new Throttling(slow4g, about + "slow 4G."),
+                new Throttling(good4g, about + "good 4G."),
+                new Throttling(wifi, about + "fast Wi-Fi."));
+    }
 
     public static final String DEFAULT_THROTTLING = "mobile-slow-4g";
     public static final int DEFAULT_REPEATS = 5;

@@ -28,35 +28,69 @@ const MOBILE_DEVICE: DeviceProfile = {
   isMobile: true,
 };
 
+const DESKTOP_DEVICE: DeviceProfile = {
+  width: 1280,
+  height: 800,
+  deviceScaleFactor: 1,
+  hasTouch: true,
+  isMobile: false,
+};
+
+/** Slow 4G is Lighthouse's mobile preset; good 4G is what Chrome's DevTools call "Fast 4G". */
+const SLOW_4G: NetworkConditions = { downloadKbps: 1638.4, uploadKbps: 768, latencyMs: 150 };
+const GOOD_4G: NetworkConditions = { downloadKbps: 8100, uploadKbps: 1350, latencyMs: 165 };
+
+/**
+ * Every phone on every connection. Three names predate the others and are kept, because
+ * stored runs carry them.
+ *
+ * The example phones compare Geekbench 6 single-core scores with an Apple M4 divided by the
+ * slowdown: about 3750, 940 and 375 against 4735, 975 and 378.
+ * shortcut: the slowdown is relative to the worker's own CPU, so on a slower host every
+ * profile is slower than its example; scale cpuRate by a host benchmark before deploying.
+ */
 export const THROTTLING_PROFILES: readonly ThrottlingProfile[] = [
-  {
-    name: 'mobile-slow-4g',
-    description: "Lighthouse's mobile preset: 4x CPU slowdown and slow 4G.",
-    cpuRate: 4,
-    network: { downloadKbps: 1638.4, uploadKbps: 768, latencyMs: 150 },
-    device: MOBILE_DEVICE,
-  },
-  {
-    name: 'mobile-cpu-only',
-    description: '4x CPU slowdown with no network shaping, for comparing handler cost.',
-    cpuRate: 4,
-    network: null,
-    device: MOBILE_DEVICE,
-  },
-  {
-    name: 'none',
-    description: 'No throttling: a desktop baseline, far faster than real phones.',
-    cpuRate: 1,
-    network: null,
-    device: {
-      width: 1280,
-      height: 800,
-      deviceScaleFactor: 1,
-      hasTouch: true,
-      isMobile: false,
-    },
-  },
+  ...onEveryConnection('a Nokia G21 (10x CPU slowdown)', 10, MOBILE_DEVICE, [
+    'old-phone-slow-4g',
+    'old-phone-good-4g',
+    'old-phone-wifi',
+  ]),
+  ...onEveryConnection('a Samsung Galaxy A16 (4x CPU slowdown)', 4, MOBILE_DEVICE, [
+    'mobile-slow-4g',
+    'mobile-good-4g',
+    'mobile-cpu-only',
+  ]),
+  ...onEveryConnection('an iPhone 18 Pro (no CPU slowdown)', 1, MOBILE_DEVICE, [
+    'new-phone-slow-4g',
+    'new-phone-good-4g',
+    'new-phone-wifi',
+  ]),
+  ...onEveryConnection('a fast desktop computer (no CPU slowdown)', 1, DESKTOP_DEVICE, [
+    'desktop-slow-4g',
+    'desktop-good-4g',
+    'none',
+  ]),
 ];
+
+function onEveryConnection(
+  like: string,
+  cpuRate: number,
+  device: DeviceProfile,
+  [slow4g, good4g, wifi]: readonly [string, string, string],
+): ThrottlingProfile[] {
+  const profile = (name: string, connection: string, network: NetworkConditions | null) => ({
+    name,
+    description: `About as fast as ${like}, on ${connection}.`,
+    cpuRate,
+    network,
+    device,
+  });
+  return [
+    profile(slow4g, 'slow 4G', SLOW_4G),
+    profile(good4g, 'good 4G', GOOD_4G),
+    profile(wifi, 'fast Wi-Fi', null),
+  ];
+}
 
 export const THROTTLING_NAMES = THROTTLING_PROFILES.map((profile) => profile.name);
 

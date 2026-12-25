@@ -3,8 +3,10 @@ package dev.inplab.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import dev.inplab.api.runs.RunService;
 import dev.inplab.api.messaging.QueueProperties;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +48,9 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    RunService runService;
 
     RestClient client;
 
@@ -368,11 +373,38 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
             publishWorkerEvent(queueProperties.startedRoutingKey(), runId, "started", null, null);
             assertThat(stream.nextStatus()).isEqualTo("RUNNING");
 
+            // Before the page has been searched there is nothing to count, only to tell.
+            publishProgress(runId, "scanning", 0, 0, 0);
+            var searching = stream.nextSnapshot().path("progress");
+            assertThat(searching.path("total").asInt()).isZero();
+            assertThat(searching.path("note").asString()).isEqualTo("Tapping “Μενού” now.");
+
             publishProgress(runId, "scanning", 1, 4, 0);
             var update = stream.nextSnapshot();
             assertThat(update.path("progress").path("phase").asString()).isEqualTo("scanning");
             assertThat(update.path("progress").path("total").asInt()).isEqualTo(4);
         }
+    }
+
+    @Test
+    void givesUpOnARunThatTakesTooLongButNotOnOneStillWaitingItsTurn() {
+        var stuck = UUID.randomUUID();
+        var waiting = UUID.randomUUID();
+        for (var run : List.of(Map.entry(stuck, "RUNNING"), Map.entry(waiting, "QUEUED"))) {
+            jdbc.sql("""
+                    INSERT INTO runs (id, scenario, throttling, repeats, status, created_at, started_at)
+                    VALUES (:id, 'slow-menu', 'mobile-slow-4g', 5, :status, now() - interval '1 hour',
+                            CASE WHEN :status = 'RUNNING' THEN now() - interval '1 hour' END)
+                    """)
+                    .param("id", run.getKey())
+                    .param("status", run.getValue())
+                    .update();
+        }
+
+        runService.failStaleRuns();
+
+        assertThat(getRun(stuck).path("status").asString()).isEqualTo("FAILED");
+        assertThat(getRun(waiting).path("status").asString()).isEqualTo("QUEUED");
     }
 
     // ---------- listing and catalog ----------
@@ -483,6 +515,7 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
         payload.put("completed", completed);
         payload.put("total", total);
         payload.put("warmups", warmups);
+        payload.put("note", "Tapping “Μενού” now.");
 
         var properties = new MessageProperties();
         properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
