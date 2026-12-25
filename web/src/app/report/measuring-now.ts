@@ -60,7 +60,7 @@ export class MeasuringNow implements OnDestroy {
 
   protected readonly estimate = computed(() => {
     const oldPhone = this.run().throttling.startsWith('old-phone');
-    if (this.finds()) return oldPhone ? '4 to 8 minutes' : '2 to 4 minutes';
+    if (this.finds()) return oldPhone ? '5 to 12 minutes' : '2 to 6 minutes';
     return oldPhone || this.run().repeats > 10 ? '1 to 3 minutes' : 'a minute';
   });
 

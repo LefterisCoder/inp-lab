@@ -15,8 +15,9 @@ import type { ElementResult, RunResult, Summary } from './types.ts';
  * v4 added pictures: `elementScreenshot` for the measured element, and a `screenshot`
  *    on every element a scan tried.
  * v5 added `consentHidden`, for when a cookie dialog was hidden to get to the element.
+ * v6 added `route` to every element, and `cpuRate` became the slowdown applied on this host.
  */
-export const REPORT_VERSION = 5;
+export const REPORT_VERSION = 6;
 
 const ZERO_STATS = { median: 0, min: 0, max: 0, p75: 0 } as const;
 
@@ -67,6 +68,8 @@ export interface BuildReportOptions {
   readonly throttling: ThrottlingProfile;
   readonly runs: readonly RunResult[];
   readonly chromiumVersion: string;
+  readonly cpuRate: number;
+  readonly hostSpeed: number;
   readonly elements?: readonly ElementResult[];
   readonly measuredSelector?: string;
   readonly elementScreenshot?: string | null;
@@ -96,15 +99,20 @@ export function buildReport(options: BuildReportOptions): Report {
       interaction: measuredSelector === undefined ? targetInteraction(target) : `tap ${measuredSelector}`,
       scanned: measuredSelector !== undefined,
       routeChangedTo:
-        elements?.find((element) => element.selector === measuredSelector)?.routeChangedTo ?? null,
+        elements?.find((element) => element.chosen)?.routeChangedTo ?? null,
     },
     throttling: {
       name: throttling.name,
       description: throttling.description,
-      cpuRate: throttling.cpuRate,
+      cpuRate: options.cpuRate,
       network: throttling.network,
     },
-    environment: environment(chromiumVersion),
+    environment: {
+      ...environment(chromiumVersion),
+      hostSpeed: round(options.hostSpeed, 2),
+      // Nothing can speed a host up, so here the numbers are worse than on the real thing.
+      slowerThanDevice: throttling.cpuRate * options.hostSpeed < 1,
+    },
     elementScreenshot: options.elementScreenshot ?? null,
     consentHidden: options.consentHidden ?? false,
     runs: runs.map(roundRun),

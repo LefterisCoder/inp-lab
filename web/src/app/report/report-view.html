@@ -28,6 +28,9 @@
       <h1 id="verdict">{{ headline() }}</h1>
       <p class="quiet where">
         {{ page() }} · {{ throttling() }}
+        @if (measured()?.route; as route) {
+          <br />Found on <code>{{ route }}</code>, one tap into the app.
+        }
         @if (report().target.routeChangedTo; as routedTo) {
           <br />The tap opened <code>{{ routedTo }}</code> without reloading the page.
         }
@@ -52,6 +55,9 @@
       }
       @if (report().consentHidden) {
         A cookie dialog was in the way, so we hid it without answering it.
+      }
+      @if (report().environment['slowerThanDevice']) {
+        Our server is slower than this phone, so the real thing would react faster.
       }
       The limits come from Google's INP guidance, and a lab test is only a guide to them.
     </p>

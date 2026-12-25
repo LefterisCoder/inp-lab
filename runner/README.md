@@ -213,9 +213,11 @@ unloads, so interactions and shifts on a later route keep counting toward the ad
 visitor first landed on. One slow route can define the score of a page that was never
 itself slow.
 
-This runner measures one route in isolation, which is what makes its attribution usable.
-It is not what a whole visit accumulates — the report says so whenever it detects routing,
-and measuring each route in turn is the way to see the rest.
+So a scan does not stop at the page it was given. When a tap opens a route, up to three such
+routes are searched as well, three elements each, skipping what the page already showed and
+stopping once the scan has taken eight minutes. A
+route is entered by tapping what leads to it, every time: its own address may not work, or may
+show something else. What lies further in, such as a page behind a form, is not reached.
 
 A single probe is noisy, so it only decides *which* element to look at. Where two are
 equally slow, the one that also moves the page wins, since that is the more interesting of
@@ -227,4 +229,6 @@ the two.
 - Attribution stops at the function named by the browser; there is no source-map support,
   so a minified bundle will blame minified names.
 - Network throttling shapes throughput and latency, but does not simulate packet loss.
-- Numbers are comparable between runs on the same machine, not between machines.
+- Numbers are only roughly comparable between machines. Each run scores the host first and
+  adjusts the CPU slowdown, so a phone means about the same speed everywhere, but a host slower
+  than the phone cannot be sped up. The report says so in `environment.slowerThanDevice`.

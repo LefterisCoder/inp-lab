@@ -108,7 +108,7 @@ describe('SubmitPage', () => {
     connection.value = 'good4g';
     connection.dispatchEvent(new Event('change'));
     await fixture.whenStable();
-    expect(host.querySelector('#phone-hint')?.textContent).toContain('do not slow it down');
+    expect(host.querySelector('#phone-hint')?.textContent).toContain('as fast as phones get');
 
     await press('Start the test');
     expect(sent()).toMatchObject({ throttling: 'new-phone-good-4g' });

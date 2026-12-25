@@ -62,6 +62,8 @@ export interface ElementResult {
   scripts: ScriptAttribution[];
   skipped: string | null;
   routeChangedTo: string | null;
+  /** The route it was found on; null for the page itself, and absent before version 6. */
+  route?: string | null;
   chosen: boolean;
   /** A JPEG data URI of this element, ringed in its page. Null when the tap failed. */
   screenshot?: string | null;

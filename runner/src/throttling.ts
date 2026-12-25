@@ -15,6 +15,7 @@ export interface DeviceProfile {
 export interface ThrottlingProfile {
   readonly name: string;
   readonly description: string;
+  /** How much slower than an Apple M4, not than whatever this runs on. */
   readonly cpuRate: number;
   readonly network: NetworkConditions | null;
   readonly device: DeviceProfile;
@@ -46,26 +47,25 @@ const GOOD_4G: NetworkConditions = { downloadKbps: 8100, uploadKbps: 1350, laten
  *
  * The example phones compare Geekbench 6 single-core scores with an Apple M4 divided by the
  * slowdown: about 3750, 940 and 375 against 4735, 975 and 378.
- * shortcut: the slowdown is relative to the worker's own CPU, so on a slower host every
- * profile is slower than its example; scale cpuRate by a host benchmark before deploying.
+ * On any other host the slowdown is adjusted first; see host-speed.ts.
  */
 export const THROTTLING_PROFILES: readonly ThrottlingProfile[] = [
-  ...onEveryConnection('a Nokia G21 (10x CPU slowdown)', 10, MOBILE_DEVICE, [
+  ...onEveryConnection('a Nokia G21', 10, MOBILE_DEVICE, [
     'old-phone-slow-4g',
     'old-phone-good-4g',
     'old-phone-wifi',
   ]),
-  ...onEveryConnection('a Samsung Galaxy A16 (4x CPU slowdown)', 4, MOBILE_DEVICE, [
+  ...onEveryConnection('a Samsung Galaxy A16', 4, MOBILE_DEVICE, [
     'mobile-slow-4g',
     'mobile-good-4g',
     'mobile-cpu-only',
   ]),
-  ...onEveryConnection('an iPhone 18 Pro (no CPU slowdown)', 1, MOBILE_DEVICE, [
+  ...onEveryConnection('an iPhone 18 Pro', 1, MOBILE_DEVICE, [
     'new-phone-slow-4g',
     'new-phone-good-4g',
     'new-phone-wifi',
   ]),
-  ...onEveryConnection('a fast desktop computer (no CPU slowdown)', 1, DESKTOP_DEVICE, [
+  ...onEveryConnection('a fast desktop computer', 1, DESKTOP_DEVICE, [
     'desktop-slow-4g',
     'desktop-good-4g',
     'none',

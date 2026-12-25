@@ -28,13 +28,13 @@ public class Catalog {
 
     /** Every phone on every connection, in the runner's order. */
     private static final List<Throttling> THROTTLING = Stream.of(
-                    onEveryConnection("a Nokia G21 (10x CPU slowdown)",
+                    onEveryConnection("a Nokia G21",
                             "old-phone-slow-4g", "old-phone-good-4g", "old-phone-wifi"),
-                    onEveryConnection("a Samsung Galaxy A16 (4x CPU slowdown)",
+                    onEveryConnection("a Samsung Galaxy A16",
                             "mobile-slow-4g", "mobile-good-4g", "mobile-cpu-only"),
-                    onEveryConnection("an iPhone 18 Pro (no CPU slowdown)",
+                    onEveryConnection("an iPhone 18 Pro",
                             "new-phone-slow-4g", "new-phone-good-4g", "new-phone-wifi"),
-                    onEveryConnection("a fast desktop computer (no CPU slowdown)",
+                    onEveryConnection("a fast desktop computer",
                             "desktop-slow-4g", "desktop-good-4g", "none"))
             .flatMap(List::stream)
             .toList();

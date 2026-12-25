@@ -143,11 +143,11 @@ describe('MeasuringNow', () => {
     const text = (selector: string | null) =>
       textOf(render(run('RUNNING', null, 5, { url: 'https://www.example.com/shop/', selector })));
     expect(text(null)).toContain('example.com/shop');
-    expect(text(null)).toContain('2 to 4 minutes');
+    expect(text(null)).toContain('2 to 6 minutes');
     expect(text('#menu')).toContain('of about a minute');
 
     const oldPhone = { ...run('RUNNING', null, 5, { url: 'https://example.com/' }), throttling: 'old-phone-wifi' };
-    expect(textOf(render(oldPhone))).toContain('4 to 8 minutes');
+    expect(textOf(render(oldPhone))).toContain('5 to 12 minutes');
   });
 
   it('shows elapsed time counted from when the worker started', () => {

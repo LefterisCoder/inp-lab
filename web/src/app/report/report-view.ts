@@ -78,11 +78,16 @@ export class ReportView {
     return `${this.elementName()} ${verdict}`;
   });
 
+  /** The element the numbers are about, when a scan chose it. */
+  protected readonly measured = computed(() =>
+    this.report().elements?.find((element) => element.chosen),
+  );
+
   /** Only a scan learns what an element is called; a bare selector is no headline. */
   private readonly elementName = computed(() => {
     const report = this.report();
     if (report.target.kind === 'fixture') return 'The menu';
-    const label = report.elements?.find((element) => element.chosen)?.label;
+    const label = this.measured()?.label;
     if (!label) return 'That tap';
     return `“${label.length > MAX_NAME ? `${label.slice(0, MAX_NAME - 1).trimEnd()}…` : label}”`;
   });

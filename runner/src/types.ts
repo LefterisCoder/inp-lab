@@ -109,6 +109,8 @@ export interface ElementResult {
    * exit: the document never reloaded.
    */
   readonly routeChangedTo: string | null;
+  /** The route it was found on, or null for the page the run was given. */
+  readonly route: string | null;
   /** True for the element the full repeats were then run against. */
   readonly chosen: boolean;
 }

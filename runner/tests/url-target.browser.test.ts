@@ -275,7 +275,7 @@ describe('a page whose taps do not always land the same way', () => {
   async function scanPage(html: (load: number) => string) {
     let loads = 0;
     const site = createServer((request, response) => {
-      response.setHeader('content-type', 'text/html');
+      response.setHeader('content-type', 'text/html; charset=utf-8');
       response.end(request.url === '/' ? html(++loads) : '<h1>Elsewhere</h1>');
     });
     await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready));
@@ -396,6 +396,33 @@ describe('a page whose taps do not always land the same way', () => {
     );
     expect(outcome.measuredSelector).toBe('#slow');
     expect(outcome.consentHidden).toBe(true);
+  }, 90_000);
+
+  it('goes into the routes a tap opens, and measures what is slow there', async () => {
+    const outcome = await scanPage(
+      () => `<header><button id="menu">Menu</button></header>
+        <main><a id="to-results" href="/car/results">See results</a></main><script>
+        document.querySelector('#to-results').onclick = (event) => {
+          event.preventDefault();
+          history.pushState({}, '', '/car/results?page=1');
+          document.querySelector('main').innerHTML = '<button id="slow">Compare</button>';
+          ${SLOW}
+        };
+      </script>`,
+    );
+
+    // Loading that address would show another page: only a tap leads to this button.
+    expect(outcome.measuredSelector).toBe('#slow');
+    expect(outcome.runs).toHaveLength(2);
+    const chosen = outcome.elements?.find((element) => element.chosen);
+    expect(chosen).toMatchObject({ label: 'Compare', route: '/car/results?page=1' });
+    expect(chosen?.screenshot).toContain('data:image/jpeg');
+    // The header is on both, and is tried once.
+    expect(outcome.elements?.map((element) => element.label).sort()).toEqual([
+      'Compare',
+      'Menu',
+      'See results',
+    ]);
   }, 90_000);
 
   it('waits for an app that draws itself after load', async () => {

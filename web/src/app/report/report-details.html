@@ -5,7 +5,8 @@
       Nothing was named in advance. Each interactive element was tapped once, and the
       slowest was then measured properly — that is where the numbers above come from.
       Links that lead to another page are skipped, because tapping one times a page load
-      rather than an interaction.
+      rather than an interaction. Where a tap opened a route of a single-page app, a few
+      elements there were tried as well.
     </p>
     <div class="table-scroll">
       <table>
@@ -19,7 +20,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (element of elements; track element.selector) {
+          @for (element of elements; track $index) {
             <tr [class.chosen-row]="element.chosen">
               <td class="shot-cell">
                 @if (element.screenshot; as screenshot) {
@@ -32,6 +33,9 @@
                 {{ element.label }}
                 @if (element.chosen) {
                   <span class="chosen-tag">measured</span>
+                }
+                @if (element.route; as route) {
+                  <span class="found-on">on {{ route }}</span>
                 }
               </td>
               <td class="mono">
@@ -77,9 +81,9 @@
           of an address a visitor never had trouble with.
         </p>
         <p>
-          This run measures a single route in isolation, which is what makes the blame
-          above attributable. It is not what a whole visit accumulates: to see that, measure
-          each route in turn.
+          That is why this scan also went into up to three of the routes it could open with one
+          tap. Anything further in, such as a page behind a form, is not reached: test its own
+          address if it has one.
         </p>
       </div>
     }

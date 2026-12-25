@@ -22,6 +22,8 @@ const build = (runs: RunResult[]) =>
     throttling: findThrottling('mobile-slow-4g'),
     runs,
     chromiumVersion: '161.0.8219.4',
+    cpuRate: 4,
+    hostSpeed: 1,
     now: new Date('2026-12-22T20:00:00.000Z'),
   });
 
@@ -40,6 +42,8 @@ describe('buildReport', () => {
       throttling: findThrottling('mobile-slow-4g'),
       runs: [run()],
       chromiumVersion: '161.0.0.0',
+      cpuRate: 4,
+      hostSpeed: 1,
       now: new Date('2026-12-23T00:00:00.000Z'),
     });
     expect(report.target).toMatchObject({

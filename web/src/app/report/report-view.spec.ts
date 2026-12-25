@@ -105,6 +105,19 @@ describe('ReportView verdict', () => {
     expect(query(render({ ...reportWith(), elementScreenshot: null }), '.element-shot')).toBeNull();
   });
 
+  it('says when the element was found further into the app', () => {
+    const text = (report: Report) => render(report).nativeElement.textContent as string;
+    expect(text(scannedReport([element({ route: '/car/details' })]))).toContain('Found on /car/details');
+    expect(text(scannedReport([element({ route: null })]))).not.toContain('Found on');
+  });
+
+  it('admits when the server is slower than the phone it stands for', () => {
+    const base = reportWith();
+    const slow = { ...base, environment: { ...base.environment, slowerThanDevice: true } };
+    expect(render(slow).nativeElement.textContent).toContain('would react faster');
+    expect(render(base).nativeElement.textContent).not.toContain('would react faster');
+  });
+
   it('says where a route change went, and that the page did not reload', () => {
     const text = render(scannedReport([element({ routeChangedTo: '/car/results' })])).nativeElement
       .textContent as string;

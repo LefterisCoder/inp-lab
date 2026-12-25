@@ -110,3 +110,10 @@ summary {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+
+.found-on {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}

@@ -48,8 +48,9 @@
           </div>
           @if (form.scan()) {
             <p class="hint">
-              We tap the buttons and controls we find, then test the slowest one properly. Links
-              to other pages are skipped. A page behind a bot check may fail.
+              We tap the buttons and controls we find, then test the slowest one properly. If a tap
+              opens another view of the same app, we look there too. Links that load a new page are
+              skipped. A page behind a bot check may fail.
             </p>
           } @else {
             <div class="field selector">
@@ -119,9 +120,9 @@
                 phone does that work quickly. An old one needs longer for the same work, so the
                 same tap feels slow.
               </p>
-              <p>For a tap that needs 30 ms of work on our computer:</p>
+              <p>For a tap that takes a new phone 30 ms:</p>
               <ul>
-                <li><strong>New phone:</strong> about 30 ms. You will not notice.</li>
+                <li><strong>New phone:</strong> 30 ms. You will not notice.</li>
                 <li><strong>Everyday phone, 4 times slower:</strong> about 120 ms. Still fine.</li>
                 <li><strong>Old phone, 10 times slower:</strong> about 300 ms. You feel the wait.</li>
               </ul>
