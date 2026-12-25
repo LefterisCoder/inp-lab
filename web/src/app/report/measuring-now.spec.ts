@@ -125,6 +125,16 @@ describe('MeasuringNow', () => {
     expect(textOf(render(run('QUEUED')))).toContain('Waiting for the test before yours');
   });
 
+  it('announces a single-page app once a tap has proved it, with where it will look', () => {
+    expect(textOf(render(run('RUNNING', measuring(1))))).not.toContain('single-page app');
+    const text = textOf(
+      render(run('RUNNING', { ...measuring(1), routes: ['/car/details', '/car/results'] })),
+    );
+    expect(text).toContain('This is a single-page app');
+    expect(text).toContain('/car/details');
+    expect(text).toContain('/car/results');
+  });
+
   it('counts nothing while a scan is still searching the page', () => {
     const fixture = render(
       run(

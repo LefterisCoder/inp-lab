@@ -173,7 +173,8 @@ public class RunService {
                                 requireNonNull(event.completed()),
                                 requireNonNull(event.total()),
                                 requireNonNull(event.warmups()),
-                                event.note()))));
+                                event.note(),
+                                event.routes()))));
     }
 
     private boolean applyCompletion(RunEventMessage event) {

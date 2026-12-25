@@ -92,6 +92,11 @@ export interface MeasureProgress {
   /** Zero until the page has been searched for elements. */
   readonly total: number;
   readonly warmups: number;
+  /**
+   * Routes a tap has opened so far, which the scan will search too. Any at all proves this is
+   * a single-page app; before that nothing does, whatever framework it was built with.
+   */
+  readonly routes?: readonly string[];
 }
 
 export interface MeasureOutcome {
@@ -156,8 +161,14 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
  */
 async function scanThenMeasure(
   browser: Browser,
-  options: CalibratedOptions,
+  given: CalibratedOptions,
 ): Promise<Omit<MeasureOutcome, 'cpuRate' | 'hostSpeed' | 'chromiumVersion'>> {
+  const probed: ElementResult[] = [];
+  const options: CalibratedOptions = {
+    ...given,
+    onProgress: (progress) =>
+      given.onProgress?.({ ...progress, routes: routesOpened(probed).map(({ route }) => pathOnly(route)) }),
+  };
   const tellScan = (completed: number, total: number, note: string) =>
     options.onProgress?.({ phase: 'scanning', completed, total, warmups: 0, note });
 
@@ -171,7 +182,6 @@ async function scanThenMeasure(
     );
   }
 
-  const probed: ElementResult[] = [];
   let before = `Found ${candidates.length} ${candidates.length === 1 ? 'thing' : 'things'} to tap.`;
   const probeAll = async (batch: readonly Candidate[], entry: Entry | null, total: number) => {
     for (const candidate of batch) {
@@ -259,16 +269,20 @@ function bySlowestFirst(a: ElementResult, b: ElementResult): number {
   return b.shiftAfterInteraction - a.shiftAfterInteraction;
 }
 
-/** The routes the first taps opened, each once, with a tap that leads there. */
+/** The routes taps on the page itself opened, each once, with a tap that leads there. */
 function routesOpened(probed: readonly ElementResult[]): Entry[] {
   const entries = new Map<string, Entry>();
-  for (const { selector, label, routeChangedTo } of probed) {
-    if (routeChangedTo === null) continue;
+  for (const { selector, label, route, routeChangedTo } of probed) {
+    if (route !== null || routeChangedTo === null) continue;
     // The same route with another query is the same screen.
-    const path = routeChangedTo.split('?')[0] as string;
+    const path = pathOnly(routeChangedTo);
     if (!entries.has(path)) entries.set(path, { selector, label, route: routeChangedTo });
   }
   return [...entries.values()].slice(0, MAX_ROUTES);
+}
+
+function pathOnly(route: string): string {
+  return route.split('?')[0] as string;
 }
 
 /** Tells apart what a page shows; selectors differ between routes where the element does not. */

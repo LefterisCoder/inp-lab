@@ -37,6 +37,12 @@
       </p>
     </div>
 
+    @if (routesSearched(); as routes) {
+      <p class="quiet small">
+        <strong>This is a single-page app</strong>, so we also looked for slow taps in {{ routes }}.
+      </p>
+    }
+
     @if (report().elementScreenshot; as screenshot) {
       <img class="element-shot" [src]="screenshot" alt="The element we tapped, outlined in its page" />
     }

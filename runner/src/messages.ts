@@ -38,6 +38,8 @@ export interface RunProgress {
   warmups: number;
   /** What is happening right now, in words for whoever is waiting. */
   note: string;
+  /** Routes of a single-page app the scan has come across and will search too. */
+  routes?: readonly string[] | undefined;
 }
 
 export interface RunCompleted {

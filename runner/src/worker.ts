@@ -167,7 +167,7 @@ async function runJob(job: RunJob, server: FixtureServer, channel: Channel): Pro
     origin: server.origin,
     repeats: job.repeats,
     warmups: config.warmups,
-    onProgress: ({ phase, completed, total, warmups, note }) => {
+    onProgress: ({ phase, completed, total, warmups, note, routes }) => {
       publish(channel, config.progressRoutingKey, {
         runId: job.runId,
         status: 'progress',
@@ -176,6 +176,7 @@ async function runJob(job: RunJob, server: FixtureServer, channel: Channel): Pro
         total,
         warmups,
         note,
+        routes,
       });
     },
   });

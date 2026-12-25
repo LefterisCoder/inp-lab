@@ -15,6 +15,16 @@
   <p class="plan">{{ plan() }}</p>
   <!-- Changes every few seconds, so it is left out of what screen readers announce. -->
   <p class="note"><span class="dot" aria-hidden="true"></span>{{ note() }}</p>
+  <!-- A live region has to be there before it has something to say. -->
+  <div class="spa" role="status">
+    @if (routes().length > 0) {
+      <strong>This is a single-page app.</strong>
+      Its links open new views without loading a new page, so we look for slow taps there too:
+      @for (route of routes(); track route) {
+        <code>{{ route }}</code>
+      }
+    }
+  </div>
   <p class="meta">
     <span class="target">{{ target() }}</span>
     @if (elapsed(); as time) {

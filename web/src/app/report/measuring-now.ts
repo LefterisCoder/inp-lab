@@ -115,6 +115,8 @@ export class MeasuringNow implements OnDestroy {
       : 'We tap it a few times and take the middle result.';
   });
 
+  protected readonly routes = computed(() => this.run().progress?.routes ?? []);
+
   /** What the worker says it is doing; it says nothing before its first event. */
   protected readonly note = computed(
     () =>

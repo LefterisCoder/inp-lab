@@ -114,6 +114,8 @@ export interface RunProgress {
   warmups: number;
   /** What the worker is doing right now, in its own words. */
   note?: string | null;
+  /** Routes a tap opened, which proves a single-page app; the scan searches them too. */
+  routes?: string[] | null;
 }
 
 export interface Run {

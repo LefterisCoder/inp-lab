@@ -378,6 +378,7 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
             var searching = stream.nextSnapshot().path("progress");
             assertThat(searching.path("total").asInt()).isZero();
             assertThat(searching.path("note").asString()).isEqualTo("Tapping “Μενού” now.");
+            assertThat(searching.path("routes").path(0).asString()).isEqualTo("/car/details");
 
             publishProgress(runId, "scanning", 1, 4, 0);
             var update = stream.nextSnapshot();
@@ -516,6 +517,7 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
         payload.put("total", total);
         payload.put("warmups", warmups);
         payload.put("note", "Tapping “Μενού” now.");
+        payload.put("routes", List.of("/car/details"));
 
         var properties = new MessageProperties();
         properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);

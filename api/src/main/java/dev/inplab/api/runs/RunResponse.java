@@ -1,6 +1,7 @@
 package dev.inplab.api.runs;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -21,7 +22,13 @@ public record RunResponse(
         @Nullable Instant finishedAt,
         @Nullable RunProgress progress) {
 
-    public record RunProgress(String phase, int completed, int total, int warmups, @Nullable String note) {}
+    public record RunProgress(
+            String phase,
+            int completed,
+            int total,
+            int warmups,
+            @Nullable String note,
+            @Nullable List<String> routes) {}
 
     public RunResponse withProgress(@Nullable RunProgress newProgress) {
         return new RunResponse(

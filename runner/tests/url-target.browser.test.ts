@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertLandedWhereExpected, measureScenario } from '../src/measure.ts';
+import { assertLandedWhereExpected, measureScenario, type MeasureProgress } from '../src/measure.ts';
 import { median } from '../src/stats.ts';
 import { urlTarget } from '../src/targets.ts';
 import { findThrottling } from '../src/throttling.ts';
@@ -272,7 +272,10 @@ describe('telling whoever is waiting', () => {
 
 describe('a page whose taps do not always land the same way', () => {
   /** Serves a page that can change from one load to the next, which a fixture cannot. */
-  async function scanPage(html: (load: number) => string) {
+  async function scanPage(
+    html: (load: number) => string,
+    onProgress?: (progress: MeasureProgress) => void,
+  ) {
     let loads = 0;
     const site = createServer((request, response) => {
       response.setHeader('content-type', 'text/html; charset=utf-8');
@@ -287,6 +290,7 @@ describe('a page whose taps do not always land the same way', () => {
         origin: server.origin,
         repeats: 2,
         warmups: 0,
+        ...(onProgress ? { onProgress } : {}),
       });
     } finally {
       site.close();
@@ -399,6 +403,7 @@ describe('a page whose taps do not always land the same way', () => {
   }, 90_000);
 
   it('goes into the routes a tap opens, and measures what is slow there', async () => {
+    const told: string[][] = [];
     const outcome = await scanPage(
       () => `<header><button id="menu">Menu</button></header>
         <main><a id="to-results" href="/car/results">See results</a></main><script>
@@ -409,7 +414,12 @@ describe('a page whose taps do not always land the same way', () => {
           ${SLOW}
         };
       </script>`,
+      ({ routes }) => told.push([...(routes ?? [])]),
     );
+
+    // Nothing is claimed until a tap has proved it, and it is not forgotten after.
+    expect(told[0]).toEqual([]);
+    expect(told.at(-1)).toEqual(['/car/results']);
 
     // Loading that address would show another page: only a tap leads to this button.
     expect(outcome.measuredSelector).toBe('#slow');

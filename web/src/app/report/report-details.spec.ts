@@ -76,7 +76,7 @@ describe('ReportDetails', () => {
   it('explains that INP and CLS do not reset on a route change', () => {
     const text = render(scannedReport([element({ routeChangedTo: '/car/results' })])).nativeElement
       .textContent as string;
-    expect(text).toContain('This page routes in the browser');
+    expect(text).toContain('What a single-page app means');
     expect(text).toContain('do not reset on a route change');
     expect(text).toContain('keep counting toward');
   });
@@ -85,7 +85,7 @@ describe('ReportDetails', () => {
     // An ordinary page should not be told about a problem it does not have.
     const text = render(scannedReport([element({ routeChangedTo: null })])).nativeElement
       .textContent as string;
-    expect(text).not.toContain('This page routes in the browser');
+    expect(text).not.toContain('What a single-page app means');
   });
 
   it('shows a thumbnail for each element the scan tried', () => {

@@ -111,6 +111,21 @@ describe('ReportView verdict', () => {
     expect(text(scannedReport([element({ route: null })]))).not.toContain('Found on');
   });
 
+  it('names every route of a single-page app it went into, once', () => {
+    const text = render(
+      scannedReport([
+        element(),
+        element({ chosen: false, route: '/car/details' }),
+        element({ chosen: false, route: '/car/details?step=1' }),
+        element({ chosen: false, route: '/car/results' }),
+      ]),
+    ).nativeElement.textContent as string;
+    expect(text).toContain('looked for slow taps in /car/details and /car/results.');
+    expect(render(scannedReport([element()])).nativeElement.textContent).not.toContain(
+      'looked for slow taps',
+    );
+  });
+
   it('admits when the server is slower than the phone it stands for', () => {
     const base = reportWith();
     const slow = { ...base, environment: { ...base.environment, slowerThanDevice: true } };

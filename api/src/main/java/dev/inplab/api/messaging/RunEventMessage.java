@@ -1,5 +1,6 @@
 package dev.inplab.api.messaging;
 
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -20,7 +21,9 @@ public record RunEventMessage(
         @Nullable Integer total,
         @Nullable Integer warmups,
         /** Set only on a progress event: what is happening, in words for whoever is waiting. */
-        @Nullable String note) {
+        @Nullable String note,
+        /** Set once a scan finds the page is a single-page app: the routes it will search too. */
+        @Nullable List<String> routes) {
 
     public static final String STATUS_STARTED = "started";
     public static final String STATUS_PROGRESS = "progress";

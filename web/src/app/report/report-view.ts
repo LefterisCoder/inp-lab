@@ -83,6 +83,12 @@ export class ReportView {
     this.report().elements?.find((element) => element.chosen),
   );
 
+  /** The routes the scan went into, as one phrase; empty when it found none. */
+  protected readonly routesSearched = computed(() => {
+    const routes = this.report().elements?.map((element) => element.route?.split('?')[0]) ?? [];
+    return new Intl.ListFormat('en').format([...new Set(routes.filter((route) => !!route))] as string[]);
+  });
+
   /** Only a scan learns what an element is called; a bare selector is no headline. */
   private readonly elementName = computed(() => {
     const report = this.report();
