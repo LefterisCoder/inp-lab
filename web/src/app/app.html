@@ -2,7 +2,9 @@
 
 <header class="masthead">
   <div class="shell">
-    <a class="wordmark" routerLink="/">INP&nbsp;Lab</a>
+    <a class="wordmark" routerLink="/">
+      <img src="/logo.svg" alt="" width="34" height="34" />INP&nbsp;Lab
+    </a>
     <nav aria-label="Main">
       <a routerLink="/" routerLinkActive="current" [routerLinkActiveOptions]="{ exact: true }">
         Measure
@@ -18,7 +20,7 @@
 
 <footer class="shell site-footer">
   <p>
-    Measured in throttled Chromium in a lab. These numbers are
-    <strong>lab interaction latency</strong>, not INP — INP is collected from real visits.
+    Lab test on a slowed-down browser. The result is <strong>lab interaction latency</strong>,
+    not INP, which comes from real visits.
   </p>
 </footer>

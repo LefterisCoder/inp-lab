@@ -1,3 +1,5 @@
+<img src="web/public/logo.svg" alt="" width="72" height="72">
+
 # INP Lab
 
 Shows **why** a web interaction is slow. Pick a page and an interaction — "tap the menu" —
