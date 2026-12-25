@@ -22,28 +22,58 @@
 <article>
   <section aria-labelledby="what">
     <h2 id="what" tabindex="-1">What INP is</h2>
-    <p>
-      You tap a menu button. For a moment nothing happens, then the menu opens. That moment is what
-      INP measures. When it is short, a page feels alive. When it is long, people wonder whether the
-      tap worked, and tap again.
-    </p>
+    <div class="pair">
+      <p>
+        You tap a menu button. For a moment nothing happens, then the menu opens. That moment is what
+        INP measures. When it is short, a page feels alive. When it is long, people wonder whether the
+        tap worked, and tap again.
+      </p>
+      <!-- Says what the paragraph next to it says. -->
+      <svg class="picture" viewBox="0 0 360 208" aria-hidden="true">
+        @for (x of [4, 134, 264]; track x; let step = $index) {
+          <g [attr.transform]="'translate(' + x + ' 4)'">
+            <rect class="case" x="2" y="2" width="88" height="140" rx="16" />
+            <rect class="soft" x="12" y="14" width="20" height="20" rx="6" />
+            <path class="line thin" d="M17 20h10M17 24h10M17 28h10" />
+            <rect fill="var(--fair)" x="12" y="42" width="68" height="46" rx="8" />
+            <rect class="soft" x="12" y="96" width="68" height="14" rx="6" />
+            <rect class="soft" x="12" y="116" width="44" height="14" rx="6" />
+            @if (step === 0) {
+              <rect class="ring" x="7" y="9" width="30" height="30" rx="10" />
+            }
+            @if (step === 2) {
+              <path class="coral" d="M4 40h50v100H18A14 14 0 0 1 4 126z" />
+              <path class="line" d="M14 56h28M14 70h20M14 84h24" />
+            }
+            <text x="46" y="164">{{ ['You tap', 'Nothing yet', 'It reacts'][step] }}</text>
+          </g>
+        }
+        <path class="line thin" d="M50 182v8h260v-8" />
+        <rect fill="var(--surface)" x="154" y="180" width="52" height="22" />
+        <text class="strong" x="180" y="198">INP</text>
+      </svg>
+    </div>
     <div class="columns">
       <div>
         <h3>What counts</h3>
-        <ul>
-          <li>Taps on a touchscreen</li>
-          <li>Mouse clicks</li>
-          <li>Key presses, on a real or on-screen keyboard</li>
-          <li>All of these inside embedded frames too, such as a video player</li>
+        <ul class="icons">
+          @for (item of counts; track item.text) {
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="item.icon" /></svg>
+              {{ item.text }}
+            </li>
+          }
         </ul>
       </div>
-      <div>
+      <div class="quiet">
         <h3>What does not</h3>
-        <ul>
-          <li>Scrolling</li>
-          <li>Moving the mouse over something</li>
-          <li>Zooming</li>
-          <li>How long the page took to load</li>
+        <ul class="icons">
+          @for (item of doesNotCount; track item.text) {
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="item.icon" /></svg>
+              {{ item.text }}
+            </li>
+          }
         </ul>
       </div>
     </div>
@@ -57,16 +87,30 @@
   <section aria-labelledby="score">
     <h2 id="score" tabindex="-1">What a good score is</h2>
     <ol class="scale">
-      <li class="good"><strong>Good</strong> 200 ms or less</li>
-      <li class="fair"><strong>Needs work</strong> over 200, up to 500 ms</li>
-      <li class="poor"><strong>Poor</strong> over 500 ms</li>
+      <li style="background: var(--quick)"><strong>Good</strong> 200 ms or less</li>
+      <li style="background: var(--fair)"><strong>Needs work</strong> over 200, up to 500 ms</li>
+      <li style="background: var(--coral)"><strong>Poor</strong> over 500 ms</li>
     </ol>
-    <p>
-      One quick visit is not enough. Google looks at the <strong>75th percentile</strong>: line up
-      all visits from quickest to slowest, and take the one three quarters of the way along. So for a
-      good score, at least 75 of every 100 visits must have an INP of 200 ms or less. Phones and
-      computers are judged separately.
-    </p>
+    <div class="pair">
+      <p>
+        One quick visit is not enough. Google looks at the <strong>75th percentile</strong>: line up
+        all visits from quickest to slowest, and take the one three quarters of the way along. So for
+        a good score, at least 75 of every 100 visits must have an INP of 200 ms or less. Phones and
+        computers are judged separately.
+      </p>
+      <svg class="picture" viewBox="0 0 360 136" role="img"
+           aria-label="Twenty visits lined up from quickest to slowest. The fifteenth is the one that counts.">
+        <text class="start" x="4" y="18">Quickest visit</text>
+        <text style="text-anchor: end" x="356" y="18">Slowest</text>
+        @for (visit of visits; track visit) {
+          <circle [class]="visit < 15 ? 'teal' : 'soft'" [attr.cx]="10 + visit * 17.9" cy="48" r="6" />
+        }
+        <circle class="ring" cx="260.6" cy="48" r="9.5" />
+        <path class="line thin" d="M260.6 66v18" />
+        <text class="strong" x="260.6" y="104">This one is the score</text>
+        <text x="260.6" y="126">15 of 20 visits, or 75%</text>
+      </svg>
+    </div>
     <p>
       Good is within reach: in Google’s December 2026 report, 85% of the sites it measures had a good
       INP.
@@ -83,21 +127,21 @@
     </div>
     <ol class="steps">
       <li>
-        <h3><span class="swatch" style="background: #2a9d90"></span>Waiting to start</h3>
+        <h3><svg class="tile" style="background: #2a9d90" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.wait" /></svg>Waiting to start</h3>
         <p>
           The browser can only do one thing at a time. If it is still busy, often with scripts from
           loading the page, your tap has to wait. Experts call this <em>input delay</em>.
         </p>
       </li>
       <li>
-        <h3><span class="swatch" style="background: #e8603f"></span>Running the page’s code</h3>
+        <h3><svg class="tile" style="background: #e8603f" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.code" /></svg>Running the page’s code</h3>
         <p>
           The code connected to the button runs. The more it does before it finishes, the longer the
           wait. This is the <em>processing time</em>.
         </p>
       </li>
       <li>
-        <h3><span class="swatch" style="background: #2f6fb5"></span>Showing the change</h3>
+        <h3><svg class="tile" style="background: #2f6fb5" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.screen" /></svg>Showing the change</h3>
         <p>
           The browser works out the new layout and paints it. On a page with thousands of elements
           that can take long, even when the code was quick. This is the <em>presentation delay</em>.
@@ -109,11 +153,24 @@
 
   <section aria-labelledby="visit">
     <h2 id="visit" tabindex="-1">From many taps to one score</h2>
-    <p>
-      People tap many times in one visit, but a visit gets one INP: <strong>its slowest
-      interaction</strong>, not the average. Nine taps of 50 ms and one of 700 ms give an INP of
-      700 ms.
-    </p>
+    <div class="pair">
+      <p>
+        People tap many times in one visit, but a visit gets one INP: <strong>its slowest
+        interaction</strong>, not the average. Nine taps of about 50 ms and one of 700 ms give an INP
+        of 700 ms.
+      </p>
+      <svg class="picture" viewBox="0 0 360 188" role="img"
+           aria-label="Ten taps in one visit as bars. Nine are short and one, at 700 ms, is far taller.">
+        @for (tap of taps; track $index) {
+          <rect [class]="tap > 500 ? 'coral' : 'teal'" [attr.x]="8 + $index * 35" width="26" rx="3"
+                [attr.y]="156 - tap / 5.4" [attr.height]="tap / 5.4" />
+        }
+        <path class="line thin" d="M4 160h352" />
+        <text class="strong" x="196" y="18">700 ms</text>
+        <text class="start" x="8" y="136">about 50 ms</text>
+        <text x="180" y="182">Ten taps in one visit</text>
+      </svg>
+    </div>
     <ul>
       <li>
         <strong>Busy visits get some slack.</strong> For every 50 interactions, the slowest one is
@@ -133,6 +190,12 @@
   <section aria-labelledby="why">
     <h2 id="why" tabindex="-1">Why it matters</h2>
     <h3>For your visitors</h3>
+    <svg class="picture wide" viewBox="0 0 360 56" aria-hidden="true">
+      <rect class="soft" x="0" y="0" width="34" height="32" rx="8" />
+      <rect class="teal" x="38" y="0" width="322" height="32" rx="8" />
+      <text x="199" y="22">Using the page, 90%</text>
+      <text class="start" x="0" y="52">Loading</text>
+    </svg>
     <p>
       Google found that people spend 90% of their time on a page after it has loaded. That is when
       they open menus, fill in forms and add things to a basket, and when a slow page gets in their
@@ -159,8 +222,8 @@
         <thead>
           <tr>
             <th scope="col"></th>
-            <th scope="col">Real visits (“field”)</th>
-            <th scope="col">A test (“lab”)</th>
+            <th scope="col"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.people" /></svg> Real visits (“field”)</th>
+            <th scope="col"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.flask" /></svg> A test (“lab”)</th>
           </tr>
         </thead>
         <tbody>
@@ -231,7 +294,7 @@
     <h2 id="improve" tabindex="-1">How to make it better</h2>
     <p>Fix the slowest tap first, then measure again. Start with the part that takes longest.</p>
 
-    <h3>If it waits to start</h3>
+    <h3><svg class="tile" style="background: #2a9d90" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.wait" /></svg>If it waits to start</h3>
     <ul>
       <li>Load less JavaScript. Remove what you do not use, and load the rest only when needed.</li>
       <li>Look hard at scripts from others: ads, chat windows, tracking, tag managers.</li>
@@ -239,7 +302,7 @@
       <li>Be careful with timers that run again and again.</li>
     </ul>
 
-    <h3>If the code takes long</h3>
+    <h3><svg class="tile" style="background: #e8603f" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.code" /></svg>If the code takes long</h3>
     <ul>
       <li>
         Show the change first and do the rest afterwards. Saving, counting and tracking can wait until
@@ -248,12 +311,28 @@
       <li>Do less for each tap: update what changed, not the whole page.</li>
       <li>Move heavy calculations to a web worker, which runs beside the page.</li>
     </ul>
+    <svg class="picture wide" viewBox="0 0 360 168" role="img"
+         aria-label="Doing everything before the next paint gives a long INP. Showing the change first and doing the rest afterwards gives a short one.">
+      <text class="start strong" x="0" y="16">Everything at once</text>
+      <rect fill="#e8603f" x="0" y="26" width="300" height="24" rx="8" />
+      <path class="line" d="M306 22v32" />
+      <text class="start" x="314" y="43">seen</text>
+      <path class="line thin" d="M0 60v6h302v-6" />
+      <text x="151" y="82">long INP</text>
+      <text class="start strong" x="0" y="112">The change first</text>
+      <rect fill="#e8603f" x="0" y="122" width="72" height="24" rx="8" />
+      <path class="line" d="M78 118v32" />
+      <rect class="soft" x="84" y="122" width="228" height="24" rx="8" />
+      <text x="198" y="139">seen, the rest comes after</text>
+      <path class="line thin" d="M0 156v6h74v-6" />
+      <text class="start" x="84" y="166">short INP</text>
+    </svg>
     <p>Show the change first:</p>
     <pre tabindex="0"><code>{{ showFirst }}</code></pre>
     <p>Break up long work:</p>
     <pre tabindex="0"><code>{{ breakUp }}</code></pre>
 
-    <h3>If showing it takes long</h3>
+    <h3><svg class="tile" style="background: #2f6fb5" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.screen" /></svg>If showing it takes long</h3>
     <ul>
       <li>Keep the page small. Thousands of elements make every change slower.</li>
       <li>
@@ -278,6 +357,23 @@
       In a single-page app, going from one view to the next does not load a new page. The address
       changes, but for the browser it is still the same visit to the same page.
     </p>
+    <svg class="picture wide" viewBox="0 0 360 176" aria-hidden="true">
+      @for (view of ['/car', '/details', '/results']; track view) {
+        <g [attr.transform]="'translate(' + $index * 126 + ' 0)'">
+          <rect class="card-line" x="1.5" y="1.5" width="105" height="60" rx="12" />
+          <text x="54" y="37">{{ view }}</text>
+          @if (!$last) {
+            <path class="line thin" d="M112 31h10M118 27l4 4-4 4" />
+          }
+          <path class="line thin" d="M4 134v6h100v-6" />
+          <text x="54" y="160">one score</text>
+        </g>
+      }
+      <path class="line thin" d="M4 72v6h352v-6" />
+      <rect fill="var(--surface)" x="82" y="68" width="196" height="22" />
+      <text class="strong" x="180" y="84">Today: one score for all</text>
+      <text class="strong" x="180" y="122">Planned: one for each view</text>
+    </svg>
     <ul>
       <li>
         <strong>The official score, today:</strong> INP does not start again when the view changes. One

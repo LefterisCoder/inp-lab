@@ -144,18 +144,6 @@ article ul li + li {
   display: block;
 }
 
-.good {
-  background: var(--quick);
-}
-
-.fair {
-  background: var(--fair);
-}
-
-.poor {
-  background: var(--coral);
-}
-
 .bar {
   display: flex;
   gap: 2px;
@@ -182,13 +170,128 @@ article ul li + li {
   margin-top: 12px;
 }
 
-.swatch {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
+/* The same tile marks a part of the tap here and what helps against it further down. */
+.tile {
+  width: 32px;
   margin-right: 8px;
-  border-radius: 4px;
-  vertical-align: -1px;
+  padding: 7px;
+  border-radius: var(--radius-s);
+  stroke: var(--surface);
+  vertical-align: -10px;
+}
+
+.tile,
+.icon {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+}
+
+th .icon {
+  margin-right: 4px;
+  vertical-align: -5px;
+}
+
+article .icons {
+  padding: 0;
+  list-style: none;
+}
+
+.icons li {
+  display: flex;
+  gap: 12px;
+}
+
+.icons .icon {
+  margin-top: 2px;
+}
+
+.quiet {
+  color: var(--ink-muted);
+}
+
+/* ---- pictures: text beside them where there is room, below it where there is not ---- */
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  align-items: center;
+  gap: 16px 40px;
+  margin-bottom: 16px;
+}
+
+.pair p {
+  margin: 0;
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  margin-inline: auto;
+}
+
+.picture.wide {
+  max-width: 480px;
+  margin: 16px 0 24px;
+}
+
+.picture text {
+  fill: var(--ink);
+  font-size: 15px;
+  text-anchor: middle;
+}
+
+.picture .strong {
+  font-weight: 600;
+}
+
+.picture .start {
+  text-anchor: start;
+}
+
+.line,
+.case,
+.ring,
+.card-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.case {
+  fill: var(--surface);
+}
+
+.thin,
+.card-line {
+  stroke-width: 2;
+}
+
+.ring {
+  stroke: var(--coral);
+}
+
+.soft {
+  fill: var(--surface-sunken);
+}
+
+.teal {
+  fill: var(--quick);
+}
+
+.coral {
+  fill: var(--coral);
 }
 
 table {
