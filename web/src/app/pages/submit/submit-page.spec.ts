@@ -11,7 +11,7 @@ let host: HTMLElement;
 
 beforeEach(async () => {
   TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'runs/:id', children: [] }])],
   });
   http = TestBed.inject(HttpTestingController);
   fixture = TestBed.createComponent(SubmitPage);
@@ -92,9 +92,60 @@ describe('SubmitPage', () => {
     expect(sent()).toMatchObject({ scenario: 'slow-menu' });
   });
 
+  it('offers every phone on every connection, with a phone people may know', async () => {
+    await press('Try a sample page');
+    const phone = host.querySelector('#phone') as HTMLSelectElement;
+    const connection = host.querySelector('#connection') as HTMLSelectElement;
+    expect(phone.options[0]?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Old phone (like Nokia G21)');
+
+    phone.value = 'new';
+    phone.dispatchEvent(new Event('change'));
+    connection.value = 'good4g';
+    connection.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(host.querySelector('#phone-hint')?.textContent).toContain('do not slow it down');
+
+    await press('Start the test');
+    expect(sent()).toMatchObject({ throttling: 'new-phone-good-4g' });
+  });
+
   it('never asks for fewer than one tap', async () => {
     await press('Try a sample page');
     for (let i = 0; i < 7; i++) await press('Fewer taps');
     expect(host.querySelector('output')?.textContent).toBe('1');
+  });
+
+  it('keeps the answers when the page is left, and after a test has started', async () => {
+    await type('#url', 'https://example.com/shop');
+    await press('Next');
+
+    const visitAgain = async () => {
+      fixture.destroy();
+      fixture = TestBed.createComponent(SubmitPage);
+      host = fixture.nativeElement as HTMLElement;
+      await fixture.whenStable();
+    };
+    await visitAgain();
+    expect(heading()).toBe('What should we tap?');
+
+    await press('Next');
+    await press('Start the test');
+    http.expectOne({ method: 'POST' }).flush({ id: 'run-1' });
+    await fixture.whenStable();
+    await visitAgain();
+    expect(heading()).toBe('Which page should we test?');
+    expect((host.querySelector('#url') as HTMLInputElement).value).toBe('https://example.com/shop');
+  });
+
+  it('shows why a test was refused, and lets it be tried again', async () => {
+    await press('Try a sample page');
+    await press('Start the test');
+    http
+      .expectOne({ method: 'POST' })
+      .flush({ message: 'Too many tests today.' }, { status: 429, statusText: 'Too Many Requests' });
+    await fixture.whenStable();
+    expect(alert()).toBe('Too many tests today.');
+    await press('Start the test');
+    expect(sent()).toMatchObject({ scenario: 'slow-menu' });
   });
 });

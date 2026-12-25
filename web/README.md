@@ -65,10 +65,24 @@ for the slowest. Which piece is lit comes from real progress events, never a tim
 first event arrives — the opening seconds, or a page loaded mid-run, since progress is
 live-only — the ring stays empty rather than claiming taps are finished.
 
-Underneath it rotates facts about INP. They are deliberately about the **field metric**,
-and each one sits above a line repeating that this run reports lab interaction latency
-instead. The panel is not a live region: announcing a new fact every nine seconds would
-talk over the run's actual progress, and rotation stops entirely under reduced motion.
+Under the headline is a note in the worker's own words: what it is loading or tapping, and how
+long the last tap took. It changes every few seconds, so it is not announced to screen readers;
+the headline is.
+
+Below that are short facts about INP to leaf through. They are deliberately about the **field
+metric**, and the footer of every page says that this app reports lab interaction latency.
+
+## Where state lives
+
+Two root services built on signals, with no state library:
+
+- **`TestFormStore`** holds the answers on the measure page, so leaving it or testing the same
+  address again does not mean starting over.
+- **`RunsStore`** holds the run last opened, its live stream and the recent list. A running
+  test keeps its place while you look elsewhere, and its row in the list updates with it.
+
+What only one component cares about, such as which finding is showing, stays a signal in that
+component. Nothing is written to the browser, so a refresh starts clean.
 
 ## Things worth knowing
 

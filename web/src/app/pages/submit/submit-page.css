@@ -169,6 +169,25 @@ input::placeholder {
   grid-column: 1 / -1;
 }
 
+details {
+  max-width: 60ch;
+  font-size: 15px;
+}
+
+summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+details p,
+details ul {
+  margin: 10px 0 0;
+}
+
+details ul {
+  padding-left: 1.2em;
+}
+
 button {
   min-height: 60px;
   padding: 0 36px;
@@ -220,6 +239,7 @@ output {
 button:focus-visible,
 .field input:focus-visible,
 select:focus-visible,
+summary:focus-visible,
 .tile:has(input:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 3px;

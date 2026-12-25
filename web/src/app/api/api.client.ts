@@ -24,8 +24,11 @@ export class ApiClient {
     });
   }
 
-  recentRunsResource(limit = 20) {
-    return httpResource<RunRow[]>(() => this.url(`/api/runs?limit=${limit}`));
+  /** Asks for nothing until someone wants the list. */
+  recentRunsResource(wanted: Signal<boolean>, limit = 20) {
+    return httpResource<RunRow[]>(() =>
+      wanted() ? this.url(`/api/runs?limit=${limit}`) : undefined,
+    );
   }
 
   createRun(body: CreateRun) {

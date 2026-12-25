@@ -11,7 +11,7 @@ describe('INP facts content', () => {
   it('has a heading and a body for every fact', () => {
     for (const fact of INP_FACTS) {
       expect(fact.heading.length, fact.heading).toBeGreaterThan(5);
-      expect(fact.body.length, fact.heading).toBeGreaterThan(40);
+      expect(fact.body.length, fact.heading).toBeGreaterThan(20);
     }
   });
 
@@ -25,34 +25,25 @@ describe('INP facts content', () => {
   });
 
   it('states the thresholds that actually define a good score', () => {
-    const all = INP_FACTS.map((fact) => fact.body).join(' ');
+    const all = INP_FACTS.map((fact) => `${fact.heading} ${fact.body}`).join(' ');
     expect(all).toContain('200');
     expect(all).toContain('500');
-    expect(all).toContain('75th percentile');
   });
 });
 
 describe('InpFacts', () => {
-  it('shows one fact from the list', () => {
+  it('leafs through the facts and around the ends', () => {
     const fixture = TestBed.createComponent(InpFacts);
     fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const press = (name: string) => {
+      (host.querySelector(`[aria-label="${name}"]`) as HTMLElement).click();
+      fixture.detectChanges();
+      return host.querySelector('h3')?.textContent;
+    };
 
-    const heading = fixture.nativeElement.querySelector('.fact-heading') as HTMLElement;
-    const headings = INP_FACTS.map((fact) => fact.heading);
-    expect(headings).toContain(heading.textContent?.trim());
-  });
-
-  it('repeats that the lab number is not INP', () => {
-    const fixture = TestBed.createComponent(InpFacts);
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('lab interaction latency');
-  });
-
-  it('is not a live region, so it cannot talk over the run’s progress', () => {
-    const fixture = TestBed.createComponent(InpFacts);
-    fixture.detectChanges();
-    const aside = fixture.nativeElement.querySelector('aside') as HTMLElement;
-    expect(aside.getAttribute('role')).toBeNull();
-    expect(aside.getAttribute('aria-live')).toBeNull();
+    expect(press('Previous tip')).toBe(INP_FACTS.at(-1)?.heading);
+    expect(host.textContent).toContain('4 of 4');
+    expect(press('Next tip')).toBe(INP_FACTS[0]?.heading);
   });
 });

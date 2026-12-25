@@ -107,8 +107,11 @@ export interface Report {
 export interface RunProgress {
   phase: 'scanning' | 'measuring';
   completed: number;
+  /** Zero until a scan has searched the page. */
   total: number;
   warmups: number;
+  /** What the worker is doing right now, in its own words. */
+  note?: string | null;
 }
 
 export interface Run {

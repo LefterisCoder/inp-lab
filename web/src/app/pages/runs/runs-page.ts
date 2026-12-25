@@ -1,9 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ApiClient } from '../../api/api.client';
 import { throttlingLabel } from '../../api/throttling-labels';
 import { StatusBadge } from '../../report/status-badge';
+import { RunsStore } from '../../state/runs.store';
 
 @Component({
   selector: 'app-runs-page',
@@ -13,7 +13,11 @@ import { StatusBadge } from '../../report/status-badge';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RunsPage {
-  private readonly api = inject(ApiClient);
-  protected readonly runs = this.api.recentRunsResource(20);
+  private readonly store = inject(RunsStore);
+  protected readonly runs = this.store.recent;
   protected readonly throttlingLabel = throttlingLabel;
+
+  constructor() {
+    this.store.openRecent();
+  }
 }

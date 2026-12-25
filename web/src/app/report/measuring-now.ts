@@ -25,7 +25,7 @@ const GAP = 12;
 /**
  * The screen shown while a run is queued or measuring: a ring with one piece per tap.
  *
- * What is filled in comes from real progress events, never from a timer. Until the first
+ * What is filled in, and the note under it, come from real progress events, never a timer. Until the first
  * one arrives — the opening seconds of a run, or a page loaded mid-run, since progress is
  * live-only — the ring stays empty rather than claiming taps are finished.
  */
@@ -55,21 +55,29 @@ export class MeasuringNow implements OnDestroy {
 
   protected readonly queued = computed(() => this.run().status === 'QUEUED');
 
-  /** Finding the slowest element, or tapping many times, takes longer than a minute. */
-  protected readonly slow = computed(() => {
-    const { url, selector, repeats } = this.run();
-    return (url !== null && selector === null) || repeats > 10;
+  /** A URL run with no selector works out for itself what is worth testing. */
+  private readonly finds = computed(() => this.run().url !== null && this.run().selector === null);
+
+  protected readonly estimate = computed(() => {
+    const oldPhone = this.run().throttling.startsWith('old-phone');
+    if (this.finds()) return oldPhone ? '4 to 8 minutes' : '2 to 4 minutes';
+    return oldPhone || this.run().repeats > 10 ? '1 to 3 minutes' : 'a minute';
+  });
+
+  protected readonly target = computed(() => {
+    const { url, scenario } = this.run();
+    return url?.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') ?? scenario;
   });
 
   /** One piece per element while scanning, then one per tap, practice included. */
   protected readonly pieces = computed<Piece[]>(() => {
     const { progress, repeats } = this.run();
     // The practice tap is assumed until the worker says otherwise.
-    const count = progress?.total ?? repeats + 1;
+    const count = progress?.total || repeats + 1;
     const step = 360 / count;
     return Array.from({ length: count }, (_unused, index) => ({
       state:
-        progress === null || index > progress.completed
+        !progress?.total || index > progress.completed
           ? 'todo'
           : index < progress.completed
             ? 'done'
@@ -83,7 +91,7 @@ export class MeasuringNow implements OnDestroy {
     if (this.queued()) return 'Waiting for a turn';
 
     const progress = this.run().progress;
-    if (progress === null) return 'Opening the page';
+    if (!progress?.total) return 'Opening the page';
 
     const { phase, completed, total, warmups } = progress;
     if (phase === 'scanning') return `Checking ${Math.min(completed + 1, total)} of ${total}`;
@@ -92,17 +100,27 @@ export class MeasuringNow implements OnDestroy {
     return 'Adding it up';
   });
 
-  /** Says what a piece of the ring stands for, once the worker has told us. */
-  protected readonly caption = computed(() => {
+  /** The step in one sentence. */
+  protected readonly plan = computed(() => {
+    if (this.queued()) return 'One test runs at a time. Yours starts by itself.';
+
     const progress = this.run().progress;
-    if (progress === null) return null;
-    if (progress.phase === 'scanning') {
-      return 'Each piece of the ring is one element. We tap them all, then test the slowest.';
+    if (progress?.total && progress.phase === 'measuring') {
+      return progress.warmups > 0
+        ? 'The first tap is practice and does not count. You get the middle of the rest.'
+        : 'You get the middle of all the taps.';
     }
-    return progress.warmups > 0
-      ? 'Each piece of the ring is one tap. The first is for practice and does not count.'
-      : 'Each piece of the ring is one tap.';
+    return this.finds()
+      ? 'We tap each element once, then test the slowest.'
+      : 'We tap it a few times and take the middle result.';
   });
+
+  /** What the worker says it is doing; it says nothing before its first event. */
+  protected readonly note = computed(
+    () =>
+      this.run().progress?.note ??
+      (this.queued() ? 'Waiting for the test before yours to finish.' : 'Starting the browser.'),
+  );
 
   protected readonly elapsed = computed(() => {
     const run = this.run();

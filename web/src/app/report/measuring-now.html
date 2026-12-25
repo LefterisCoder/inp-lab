@@ -12,25 +12,14 @@
   <h1>{{ headline() }}</h1>
   <!-- Separate from the heading: a status inside it would leave the heading without a name. -->
   <p role="status" class="sr-only">{{ headline() }}</p>
-  <p>
+  <p class="plan">{{ plan() }}</p>
+  <!-- Changes every few seconds, so it is left out of what screen readers announce. -->
+  <p class="note"><span class="dot" aria-hidden="true"></span>{{ note() }}</p>
+  <p class="meta">
+    <span class="target">{{ target() }}</span>
     @if (elapsed(); as time) {
-      <strong>{{ time }}</strong> so far.
+      <span><strong>{{ time }}</strong> {{ queued() ? 'in the queue' : 'of about ' + estimate() }}</span>
     }
-    @if (queued()) {
-      One test runs at a time. Yours starts by itself.
-    } @else {
-      This usually takes {{ slow() ? 'a few minutes' : 'under a minute' }}.
-    }
-  </p>
-</div>
-
-<div class="quiet">
-  @if (caption(); as text) {
-    <p>{{ text }}</p>
-  }
-  <p class="target">
-    Testing {{ run().url ?? run().scenario }}@if (run().selector; as selector) {, tapping
-    <code>{{ selector }}</code>}
   </p>
 </div>
 

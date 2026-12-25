@@ -1,7 +1,7 @@
 <h1>Recent runs</h1>
 <p class="lede">The most recent measurements, newest first.</p>
 
-@if (runs.isLoading()) {
+@if (runs.isLoading() && !runs.hasValue()) {
   <p class="card">Loading…</p>
 } @else if (runs.error()) {
   <div class="error-box"><strong>Could not load the runs.</strong></div>

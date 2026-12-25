@@ -102,7 +102,7 @@ describe('MeasuringNow', () => {
     );
     expect(headlineOf(fixture)).toBe('Checking 2 of 4');
     expect(ringOf(fixture)).toBe('datt');
-    expect(textOf(fixture)).toContain('one element');
+    expect(textOf(fixture)).toContain('We tap each element once');
   });
 
   it('still has room for every piece at the most taps allowed', () => {
@@ -115,19 +115,46 @@ describe('MeasuringNow', () => {
     expect(status.textContent).toBe('Tap 3 of 5');
   });
 
-  it('names what is being tested', () => {
-    const text = textOf(
-      render(run('RUNNING', null, 5, { url: 'https://example.com/', selector: '#menu' })),
+  it('passes on what the worker says it is doing', () => {
+    const note = '“Μενού” took 40 ms. Loading the page again for “Cart”.';
+    expect(textOf(render(run('RUNNING', { ...measuring(1), note })))).toContain(note);
+  });
+
+  it('has something to say before the worker does', () => {
+    expect(textOf(render(run('RUNNING')))).toContain('Starting the browser');
+    expect(textOf(render(run('QUEUED')))).toContain('Waiting for the test before yours');
+  });
+
+  it('counts nothing while a scan is still searching the page', () => {
+    const fixture = render(
+      run(
+        'RUNNING',
+        { phase: 'scanning', completed: 0, total: 0, warmups: 0, note: 'Looking for things to tap.' },
+        5,
+        { url: 'https://example.com/' },
+      ),
     );
-    expect(text).toContain('https://example.com/');
-    expect(text).toContain('#menu');
+    expect(headlineOf(fixture)).toBe('Opening the page');
+    expect(ringOf(fixture)).toBe('tttttt');
+    expect(textOf(fixture)).toContain('Looking for things to tap.');
+  });
+
+  it('names the page, and says how long this kind of run takes', () => {
+    const text = (selector: string | null) =>
+      textOf(render(run('RUNNING', null, 5, { url: 'https://www.example.com/shop/', selector })));
+    expect(text(null)).toContain('example.com/shop');
+    expect(text(null)).toContain('2 to 4 minutes');
+    expect(text('#menu')).toContain('of about a minute');
+
+    const oldPhone = { ...run('RUNNING', null, 5, { url: 'https://example.com/' }), throttling: 'old-phone-wifi' };
+    expect(textOf(render(oldPhone))).toContain('4 to 8 minutes');
   });
 
   it('shows elapsed time counted from when the worker started', () => {
-    expect(textOf(render(run('RUNNING', measuring(1))))).toMatch(/0:0[5-9] so far/);
+    expect(textOf(render(run('RUNNING', measuring(1))))).toMatch(/0:0[5-9] of about/);
   });
 
   it('falls back to the queued time when nothing has started yet', () => {
-    expect(textOf(render(run('QUEUED')))).toMatch(/0:1[0-4] so far/);
+    expect(textOf(render(run('QUEUED')))).toMatch(/0:1[0-4] in the queue/);
   });
 });

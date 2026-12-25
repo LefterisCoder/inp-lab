@@ -4,14 +4,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 28px;
+  gap: 24px;
   text-align: center;
 }
 
 .ring {
   position: relative;
   width: 100%;
-  max-width: 460px;
+  max-width: 330px;
   aspect-ratio: 1;
 }
 
@@ -40,7 +40,7 @@ app-phone {
   left: 50%;
   top: 50%;
   width: 304px;
-  transform: translate(-50%, -50%) scale(0.6);
+  transform: translate(-50%, -50%) scale(0.44);
   text-align: center;
 }
 
@@ -52,7 +52,7 @@ app-phone {
 
 h1 {
   margin: 0;
-  font-size: clamp(42px, 6vw, 68px);
+  font-size: clamp(38px, 5vw, 56px);
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.06;
@@ -64,35 +64,69 @@ p {
   text-wrap: pretty;
 }
 
-.now p {
+.plan {
   font-size: 18px;
 }
 
-.now strong {
+.note {
+  align-self: center;
+  max-width: 600px;
+  padding: 8px 20px;
+  border-radius: 22px;
+  background: var(--surface);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #ff8364;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 18px;
+  color: var(--ink-muted);
+  font-size: 15px;
+}
+
+.meta strong {
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
-.quiet {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 480px;
-  color: var(--ink-muted);
-}
-
 .target {
-  font-size: 14px;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 app-inp-facts {
   width: 100%;
-  max-width: 480px;
+  max-width: 600px;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* The ring shrinks with the screen but the phone is drawn in pixels. */
-@media (max-width: 500px) {
+@media (max-width: 360px) {
   app-phone {
-    transform: translate(-50%, -50%) scale(0.42);
+    transform: translate(-50%, -50%) scale(0.38);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
   }
 }

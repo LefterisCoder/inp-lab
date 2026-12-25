@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { PROFILES, throttlingLabel } from '../src/app/api/throttling-labels';
 
 /** The report's headline, whatever the verdict. */
 const VERDICT = /is quick|could be quicker|is slow to react/;
@@ -48,7 +49,8 @@ test('measures an interaction and shows the report', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /Tap \d of 2/ })).toBeVisible({ timeout: 90_000 });
   // Two taps and the practice one.
   await expect(page.locator('.piece')).toHaveCount(3);
-  await expect(page.getByText(/\d:\d\d so far/)).toBeVisible();
+  await expect(page.getByText(/\d:\d\d of about a minute/)).toBeVisible();
+  await expect(page.getByText(/Loading a fresh copy|Tapped the element/)).toBeVisible();
 
   await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible({
     timeout: 120_000,
@@ -116,7 +118,7 @@ test('measures a public URL given a selector', async ({ page }) => {
   await startWithTwoTaps(page);
 
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
-  await expect(page.getByText('#searchInput')).toBeVisible();
+  await expect(page.locator('.target')).toHaveText('wikipedia.org');
 
   await expect(page.getByRole('heading', { name: VERDICT })).toBeVisible({
     timeout: 150_000,
@@ -161,9 +163,9 @@ test('shows INP facts while a run is measuring', async ({ page }) => {
   await page.getByRole('button', { name: 'Try a sample page' }).click();
   await startWithTwoTaps(page);
 
-  await expect(page.getByRole('heading', { name: 'While you wait: about INP' })).toBeVisible();
-  await expect(page.locator('.fact-body')).not.toBeEmpty();
-  await expect(page.locator('.fact-foot')).toContainText('not the same number');
+  await expect(page.getByRole('heading', { name: 'While you wait: INP in short' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next tip' }).click();
+  await expect(page.getByText('Aim for 200 ms or less')).toBeVisible();
 });
 
 test('refuses a scenario that is not on the allow-list', async ({ request }) => {
@@ -173,4 +175,36 @@ test('refuses a scenario that is not on the allow-list', async ({ request }) => 
   const body = (await response.json()) as { message: string; allowed: string[] };
   expect(body.message).toContain('Unknown scenario');
   expect(body.allowed).toContain('slow-menu');
+});
+
+test('offers exactly the phones and connections the API accepts', async ({ request }) => {
+  const { throttling } = (await (await request.get('/api/scenarios')).json()) as {
+    throttling: { name: string }[];
+  };
+  const offered = Object.values(PROFILES).flatMap((byConnection) => Object.values(byConnection));
+  expect(offered).toEqual(throttling.map((profile) => profile.name));
+  expect(throttlingLabel('old-phone-wifi')).toBe('Old phone on fast Wi-Fi');
+});
+
+test('keeps the answers and the running test while looking elsewhere', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Page address').fill('https://www.wikipedia.org/');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('link', { name: 'Recent runs' }).click();
+  await expect(page.getByRole('heading', { name: 'Recent runs' })).toBeVisible();
+  await page.getByRole('link', { name: 'Measure' }).click();
+  await expect(page.getByRole('heading', { name: 'What should we tap?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByLabel('Page address')).toHaveValue('https://www.wikipedia.org/');
+
+  await page.getByRole('button', { name: 'Try a sample page' }).click();
+  await startWithTwoTaps(page);
+  await expect(page.getByRole('heading', { name: /Practice tap|Tap 1 of 2/ })).toBeVisible();
+
+  // The list follows the run it was left with, with no reload.
+  await page.getByRole('link', { name: 'Recent runs' }).click();
+  const row = page.getByRole('row').nth(1);
+  await expect(row).toContainText('Running');
+  await expect(row).toContainText('Completed', { timeout: 60_000 });
+  await expect(row).toContainText(/\d+ ms/);
 });

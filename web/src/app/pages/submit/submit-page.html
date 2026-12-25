@@ -1,52 +1,52 @@
-@if (catalog.isLoading()) {
+@if (form.catalog.isLoading()) {
   <p>Loading…</p>
-} @else if (catalog.error()) {
+} @else if (form.catalog.error()) {
   <div class="error-box">
     <strong>The API is not reachable.</strong>
     <p>Start the stack with <code>docker compose up -d</code> and reload this page.</p>
   </div>
-} @else if (catalog.value(); as options) {
+} @else if (form.catalog.value(); as options) {
   <div class="progress">
-    <span>Step {{ step() }} of 3</span>
+    <span>Step {{ form.step() }} of 3</span>
     <div class="bars" aria-hidden="true">
       @for (bar of [1, 2, 3]; track bar) {
-        <span [class.done]="bar <= step()"></span>
+        <span [class.done]="bar <= form.step()"></span>
       }
     </div>
   </div>
 
-  <form class="guided" (ngSubmit)="next()">
+  <form class="guided" (ngSubmit)="submit()">
     <div class="question">
       <h1 #question tabindex="-1">{{ heading() }}</h1>
 
-      @switch (step()) {
+      @switch (form.step()) {
         @case (1) {
           <div class="field">
             <label for="url">Page address</label>
             <input id="url" name="url" type="url" inputmode="url" autocomplete="url"
                    placeholder="https://" aria-describedby="url-hint"
-                   [ngModel]="url()" (ngModelChange)="edit(url, $event)" />
+                   [ngModel]="form.url()" (ngModelChange)="form.edit(form.url, $event)" />
             <span class="hint" id="url-hint">It needs to be public, so not on a private network.</span>
           </div>
         }
         @case (2) {
           <div class="tiles" role="radiogroup" aria-label="What should we tap?">
-            <label class="tile" [class.on]="scan()">
-              <input type="radio" name="element" [checked]="scan()" (change)="edit(scan, true)" />
+            <label class="tile" [class.on]="form.scan()">
+              <input type="radio" name="element" [checked]="form.scan()" (change)="form.edit(form.scan, true)" />
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path [attr.d]="scan() ? icons.check : icons.search" />
+                <path [attr.d]="form.scan() ? icons.check : icons.search" />
               </svg>
               Find the slowest for me
             </label>
-            <label class="tile" [class.on]="!scan()">
-              <input type="radio" name="element" [checked]="!scan()" (change)="edit(scan, false)" />
+            <label class="tile" [class.on]="!form.scan()">
+              <input type="radio" name="element" [checked]="!form.scan()" (change)="form.edit(form.scan, false)" />
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path [attr.d]="scan() ? icons.pencil : icons.check" />
+                <path [attr.d]="form.scan() ? icons.pencil : icons.check" />
               </svg>
               Something specific
             </label>
           </div>
-          @if (scan()) {
+          @if (form.scan()) {
             <p class="hint">
               We tap the buttons and controls we find, then test the slowest one properly. Links
               to other pages are skipped. A page behind a bot check may fail.
@@ -56,7 +56,7 @@
               <label for="selector">CSS selector</label>
               <input id="selector" name="selector" type="text" class="mono" spellcheck="false"
                      autocapitalize="off" placeholder="#menu-toggle" aria-describedby="selector-hint"
-                     [ngModel]="selector()" (ngModelChange)="edit(selector, $event)" />
+                     [ngModel]="form.selector()" (ngModelChange)="form.edit(form.selector, $event)" />
               <span class="hint" id="selector-hint">
                 Right-click it on your page and choose Inspect to find this.
               </span>
@@ -65,48 +65,77 @@
         }
         @case (3) {
           <p class="summary">
-            @if (sample()) {
+            @if (form.sample()) {
               We'll tap <strong>the menu on our sample page</strong> and time how long the page
               takes to react.
-            } @else if (scan()) {
+            } @else if (form.scan()) {
               We'll find <strong>the slowest element</strong> and time how long the page takes to
               react.
             } @else {
-              We'll tap <strong>{{ selector().trim() }}</strong> and time how long the page takes
+              We'll tap <strong>{{ form.selector().trim() }}</strong> and time how long the page takes
               to react.
             }
           </p>
           <div class="two">
-            @if (sample()) {
+            @if (form.sample()) {
               <div class="field wide">
                 <label for="scenario">Sample page</label>
                 <select id="scenario" name="scenario" aria-describedby="scenario-hint"
-                        [ngModel]="chosenScenario()" (ngModelChange)="edit(scenario, $event)">
+                        [ngModel]="form.chosenScenario()" (ngModelChange)="form.edit(form.scenario, $event)">
                   @for (option of options.scenarios; track option.name) {
                     <option [value]="option.name">{{ option.title }}</option>
                   }
                 </select>
-                <span class="hint" id="scenario-hint">{{ expectationFor(chosenScenario()) }}</span>
+                <span class="hint" id="scenario-hint">{{ expectationFor(form.chosenScenario()) }}</span>
               </div>
             }
             <div class="field">
-              <label for="throttling">Phone and connection</label>
-              <select id="throttling" name="throttling" aria-describedby="throttling-hint"
-                      [ngModel]="chosenThrottling()" (ngModelChange)="edit(throttling, $event)">
-                @for (option of options.throttling; track option.name) {
-                  <option [value]="option.name">{{ throttlingLabel(option.name) }}</option>
+              <label for="phone">Phone</label>
+              <select id="phone" name="phone" aria-describedby="phone-hint"
+                      [ngModel]="form.phone()" (ngModelChange)="form.edit(form.phone, $event)">
+                @for (choice of phoneChoices; track choice) {
+                  <option [value]="choice">
+                    {{ phones[choice].label }}
+                    @if (phones[choice].example; as example) { (like {{ example }}) }
+                  </option>
                 }
               </select>
-              <span class="hint" id="throttling-hint">
-                {{ options.throttling.find(t => t.name === chosenThrottling())?.description }}
-              </span>
+              <span class="hint" id="phone-hint">{{ phones[form.phone()].hint }}</span>
             </div>
+            <div class="field">
+              <label for="connection">Connection</label>
+              <select id="connection" name="connection" aria-describedby="connection-hint"
+                      [ngModel]="form.connection()" (ngModelChange)="form.edit(form.connection, $event)">
+                @for (choice of connectionChoices; track choice) {
+                  <option [value]="choice">{{ connections[choice].label }}</option>
+                }
+              </select>
+              <span class="hint" id="connection-hint">{{ connections[form.connection()].hint }}</span>
+            </div>
+            <details class="wide">
+              <summary>What does “slower” mean here?</summary>
+              <p>
+                When you tap, the phone has to run the page's code before anything changes. A new
+                phone does that work quickly. An old one needs longer for the same work, so the
+                same tap feels slow.
+              </p>
+              <p>For a tap that needs 30 ms of work on our computer:</p>
+              <ul>
+                <li><strong>New phone:</strong> about 30 ms. You will not notice.</li>
+                <li><strong>Everyday phone, 4 times slower:</strong> about 120 ms. Still fine.</li>
+                <li><strong>Old phone, 10 times slower:</strong> about 300 ms. You feel the wait.</li>
+              </ul>
+              <p>
+                The connection mostly changes how fast the page loads. It matters for a tap only
+                when that tap has to fetch something. The phones are examples, not exact copies.
+              </p>
+            </details>
             <div class="field">
               <span class="label">How many taps?</span>
               <div class="stepper" role="group" aria-label="Number of taps">
-                <button type="button" aria-label="Fewer taps" (click)="changeTaps(-1)">−</button>
-                <output aria-live="polite">{{ repeats() }}</output>
-                <button type="button" aria-label="More taps" (click)="changeTaps(1)">+</button>
+                <button type="button" aria-label="Fewer taps" (click)="form.changeTaps(-1)">−</button>
+                <output aria-live="polite">{{ form.repeats() }}</output>
+                <button type="button" aria-label="More taps" (click)="form.changeTaps(1)">+</button>
               </div>
               <span class="hint">You get the middle result.</span>
             </div>
@@ -115,18 +144,18 @@
       }
 
       <div class="actions">
-        @if (step() > 1) {
+        @if (form.step() > 1) {
           <button type="button" class="quiet" (click)="back()">Back</button>
         }
-        <button type="submit" [disabled]="submitting()">
-          {{ step() < 3 ? 'Next' : submitting() ? 'Starting…' : 'Start the test' }}
+        <button type="submit" [disabled]="form.submitting()">
+          {{ form.step() < 3 ? 'Next' : form.submitting() ? 'Starting…' : 'Start the test' }}
         </button>
-        @if (step() === 1) {
+        @if (form.step() === 1) {
           <button type="button" class="quiet" (click)="trySample()">Try a sample page</button>
         }
       </div>
 
-      <p class="problem" role="alert">{{ problem() }}</p>
+      <p class="problem" role="alert">{{ form.problem() }}</p>
     </div>
 
     <app-phone />
