@@ -165,7 +165,7 @@ test('shows INP facts while a run is measuring', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'While you wait: INP in short' })).toBeVisible();
   await page.getByRole('button', { name: 'Next tip' }).click();
-  await expect(page.getByText('Aim for 200 ms or less')).toBeVisible();
+  await expect(page.getByText('Aim for 200 ms or less')).toBeInViewport();
 });
 
 test('refuses a scenario that is not on the allow-list', async ({ request }) => {

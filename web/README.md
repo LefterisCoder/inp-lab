@@ -70,8 +70,9 @@ Under the headline is a note in the worker's own words: what it is loading or ta
 long the last tap took. It changes every few seconds, so it is not announced to screen readers;
 the headline is.
 
-Below that are short facts about INP to leaf through. They are deliberately about the **field
-metric**, and the footer of every page says that this app reports lab interaction latency.
+Below that, short facts about INP slide past. They are deliberately about the **field metric**, and
+the footer of every page says that this app reports lab interaction latency. They can be swiped and
+paused, hold still while someone reads them, and start paused under reduced motion.
 
 ## Where state lives
 

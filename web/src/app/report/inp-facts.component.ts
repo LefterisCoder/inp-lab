@@ -1,110 +1,83 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  type ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { INP_FACTS } from './inp-facts';
 
-/** Short facts about INP to leaf through while a run is measuring. Nothing moves by itself. */
+/** Long enough to read the longest fact twice. */
+const SHOW_MS = 7_000;
+
+/**
+ * Short facts about INP that slide past while a run is measuring.
+ *
+ * The track is an ordinary scroller that snaps to its cards, so swiping is the browser's own.
+ * It holds still while someone points at it or reads it by keyboard, and stops for good once
+ * they move it themselves. Whoever asked for less motion starts with it paused.
+ */
 @Component({
   selector: 'app-inp-facts',
   imports: [RouterLink],
+  templateUrl: './inp-facts.component.html',
+  styleUrl: './inp-facts.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <section aria-labelledby="facts-heading">
-      <div class="head">
-        <h2 id="facts-heading">While you wait: INP in short</h2>
-        <div class="pager">
-          <button type="button" aria-label="Previous tip" (click)="move(-1)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
-          <span>{{ index() + 1 }} of {{ count }}</span>
-          <button type="button" aria-label="Next tip" (click)="move(1)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-          </button>
-        </div>
-      </div>
-      <div class="fact" aria-live="polite">
-        <h3>{{ fact().heading }}</h3>
-        <p>{{ fact().body }}</p>
-      </div>
-      <a routerLink="/inp">Read more about INP</a>
-    </section>
-  `,
-  styles: `
-    section {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      padding: 24px;
-      border-radius: var(--radius-l);
-      background: var(--surface);
-      text-align: left;
-    }
-    .head,
-    .pager {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    h2 {
-      margin: 0;
-      color: var(--ink-muted);
-      font-size: var(--text-m);
-      font-weight: 600;
-    }
-    .pager span {
-      min-width: 44px;
-      text-align: center;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    button {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 44px;
-      padding: 0;
-      border-radius: 50%;
-      background: var(--page);
-      color: var(--ink);
-      transition: background-color 150ms var(--ease);
-    }
-    button:hover {
-      background: var(--line);
-    }
-    svg {
-      width: 20px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    .fact {
-      min-height: 80px;
-    }
-    h3 {
-      margin: 0 0 4px;
-      font-size: var(--text-xl);
-      font-weight: 800;
-      line-height: 1.3;
-    }
-    p {
-      margin: 0;
-      text-wrap: pretty;
-    }
-    @media (max-width: 480px) {
-      .fact {
-        min-height: 104px;
-      }
-    }
-  `,
 })
 export class InpFacts {
-  protected readonly count = INP_FACTS.length;
+  private readonly track = viewChild.required<ElementRef<HTMLElement>>('track');
+
+  protected readonly facts = INP_FACTS;
   protected readonly index = signal(0);
-  protected readonly fact = computed(() => INP_FACTS[this.index()]!);
+  protected readonly playing = signal(true);
+  /** Someone is reading, so it waits without having been told to stop. */
+  protected readonly held = signal(false);
+
+  private settling: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    const destroyed = inject(DestroyRef);
+    afterNextRender(() => {
+      if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) this.playing.set(false);
+      const timer = setInterval(() => {
+        if (this.playing() && !this.held() && !document.hidden) this.show(this.index() + 1);
+      }, SHOW_MS);
+      destroyed.onDestroy(() => {
+        clearInterval(timer);
+        clearTimeout(this.settling);
+      });
+    });
+  }
 
   protected move(by: number): void {
-    this.index.update((index) => (index + by + this.count) % this.count);
+    this.playing.set(false);
+    this.show(this.index() + by);
+  }
+
+  /** A finger reports entering and never leaves, so only a mouse can hold it by pointing. */
+  protected pointAt(event: PointerEvent): void {
+    if (event.pointerType === 'mouse') this.held.set(true);
+  }
+
+  /** Catches up with a swipe once it has come to rest, not with every card it passes. */
+  protected scrolled(): void {
+    clearTimeout(this.settling);
+    this.settling = setTimeout(() => {
+      const { scrollLeft, clientWidth } = this.track().nativeElement;
+      if (clientWidth > 0) this.index.set(Math.round(scrollLeft / clientWidth));
+    }, 120);
+  }
+
+  private show(index: number): void {
+    const next = (index + this.facts.length) % this.facts.length;
+    const track = this.track().nativeElement;
+    // From the last to the first it jumps, rather than racing back past all the others.
+    const near = Math.abs(next - this.index()) === 1;
+    this.index.set(next);
+    track.scrollTo({ left: next * track.clientWidth, behavior: near ? 'smooth' : 'instant' });
   }
 }

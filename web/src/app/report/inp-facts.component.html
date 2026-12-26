@@ -1,0 +1,39 @@
+<section aria-labelledby="facts-heading">
+  <div class="head">
+    <h2 id="facts-heading">While you wait: INP in short</h2>
+    <div class="pager">
+      <button type="button" [attr.aria-label]="playing() ? 'Pause the tips' : 'Play the tips'"
+              (click)="playing.set(!playing())">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="playing() ? 'M9 5v14M15 5v14' : 'M8 5l11 7-11 7z'" />
+        </svg>
+      </button>
+      <button type="button" aria-label="Previous tip" (click)="move(-1)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      </button>
+      <button type="button" aria-label="Next tip" (click)="move(1)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Not a live region: it changes by itself, and would talk over the run's progress. -->
+  <ul #track class="track" tabindex="0" aria-label="Tips about INP" (scroll)="scrolled()"
+      (pointerdown)="playing.set(false)" (wheel)="playing.set(false)" (pointerenter)="pointAt($event)"
+      (pointerleave)="held.set(false)" (focus)="held.set(true)" (blur)="held.set(false)">
+    @for (fact of facts; track fact.heading) {
+      <li>
+        <svg class="picture" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="fact.icon" /></svg>
+        <div>
+          <h3>{{ fact.heading }}</h3>
+          <p>{{ fact.body }}</p>
+        </div>
+      </li>
+    }
+  </ul>
+
+  <div class="foot">
+    <a routerLink="/inp">Read more about INP</a>
+    <span>{{ index() + 1 }} of {{ facts.length }}</span>
+  </div>
+</section>
