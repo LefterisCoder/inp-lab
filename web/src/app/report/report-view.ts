@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Report } from '../api/api.types';
-import { pageName } from '../api/page-name';
+import { breakable, pageName } from '../api/page-name';
 import { throttlingLabel } from '../api/throttling-labels';
 import { QUICK_MS, SLOW_MS, verdictOf } from '../api/verdict';
 import { ReportDetails } from './report-details';
@@ -38,6 +38,7 @@ export class ReportView {
   private readonly finding = viewChild<ElementRef<HTMLElement>>('finding');
 
   protected readonly step = signal(0);
+  protected readonly breakable = breakable;
 
   protected readonly summary = computed(() => this.report().summary);
 

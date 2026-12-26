@@ -18,9 +18,11 @@ const SECTIONS = [
 ] as const;
 
 const SHOW_FIRST = `button.addEventListener('click', () => {
-  showMenu();                      // what the visitor is waiting for
+  // What the visitor is waiting for.
+  showMenu();
 
-  requestAnimationFrame(() => {    // everything else, after the next paint
+  // The rest, after the next paint.
+  requestAnimationFrame(() => {
     setTimeout(() => {
       saveChoice();
       sendAnalytics();
@@ -31,13 +33,15 @@ const SHOW_FIRST = `button.addEventListener('click', () => {
 const BREAK_UP = `async function updateAll(items) {
   for (const item of items) {
     update(item);
-    await pause();                 // lets a waiting tap go first
+    // Lets a waiting tap go first.
+    await pause();
   }
 }
 
-// Not every browser has scheduler.yield() yet.
+// Not every browser has yield() yet.
 const pause = () =>
-  globalThis.scheduler?.yield?.() ?? new Promise((go) => setTimeout(go));`;
+  globalThis.scheduler?.yield?.()
+  ?? new Promise((go) => setTimeout(go));`;
 
 const COUNTS = [
   { icon: ICONS.tap, text: 'Taps on a touchscreen' },

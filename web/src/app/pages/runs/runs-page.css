@@ -69,6 +69,11 @@ app-stop-button {
 }
 
 @media (max-width: 760px) {
+  th,
+  td {
+    padding-inline: 4px;
+  }
+
   .detail {
     display: none;
   }

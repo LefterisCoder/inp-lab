@@ -7,3 +7,8 @@ export function pageName(url: string): string {
 export function runName({ url, scenario }: { url: string | null; scenario: string | null }): string {
   return url ? pageName(url) : `Sample: ${(scenario ?? 'unknown').replaceAll('-', ' ')}`;
 }
+
+/** For names shown large or in a narrow column: lets a long address break after a slash. */
+export function breakable(name: string): string {
+  return name.replaceAll('/', '/\u200b');
+}

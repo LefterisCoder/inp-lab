@@ -26,7 +26,7 @@
           @for (row of rows; track row.id) {
             <tr>
               <td class="page">
-                <a [routerLink]="['/runs', row.id]">{{ runName(row) }}</a>
+                <a [routerLink]="['/runs', row.id]">{{ breakable(runName(row)) }}</a>
                 <span class="aside">
                   {{ throttlingLabel(row.throttling) }}<br />{{ row.createdAt | date: 'd MMM, HH:mm' }}
                 </span>

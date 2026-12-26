@@ -135,8 +135,10 @@ input::placeholder {
     color 150ms var(--ease);
 }
 
-.tile:hover {
-  background: var(--surface-sunken);
+@media (hover: hover) {
+  .tile:not(.on):hover {
+    background: var(--surface-sunken);
+  }
 }
 
 .tile.on {
@@ -181,6 +183,7 @@ details {
 }
 
 summary {
+  padding-block: 8px;
   cursor: pointer;
 }
 
@@ -239,6 +242,14 @@ select:focus-visible,
 }
 
 @media (max-width: 480px) {
+  .tile {
+    width: 100%;
+  }
+
+  .actions .btn {
+    flex: 1 1 auto;
+  }
+
   .two {
     grid-template-columns: minmax(0, 1fr);
   }

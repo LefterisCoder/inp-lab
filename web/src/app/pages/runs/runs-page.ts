@@ -2,7 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { isTerminal } from '../../api/api.types';
-import { runName } from '../../api/page-name';
+import { breakable, runName } from '../../api/page-name';
 import { throttlingLabel } from '../../api/throttling-labels';
 import { verdictOf } from '../../api/verdict';
 import { StatusBadge } from '../../report/status-badge';
@@ -24,6 +24,7 @@ export class RunsPage {
   protected readonly runs = this.store.recent;
   protected readonly throttlingLabel = throttlingLabel;
   protected readonly runName = runName;
+  protected readonly breakable = breakable;
   protected readonly isTerminal = isTerminal;
   protected readonly verdictOf = verdictOf;
   /** Said to screen readers, which cannot see the colour of the ring. */

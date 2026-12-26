@@ -27,7 +27,7 @@
       <span class="quiet">Lab interaction latency</span>
       <h1 id="verdict">{{ headline() }}</h1>
       <p class="quiet where">
-        {{ page() }} · {{ throttling() }}
+        {{ breakable(page()) }} · {{ throttling() }}
         @if (measured()?.route; as route) {
           <br />Found on <code>{{ route }}</code>, one tap into the app.
         }
@@ -76,7 +76,8 @@
         <li>
           <button type="button" [class.on]="$index === step()" [class.seen]="$index < step()"
                   [attr.aria-current]="$index === step() ? 'step' : null" (click)="goTo($index)">
-            <span aria-hidden="true">{{ $index + 1 }}</span>{{ title }}
+            <span class="number" aria-hidden="true">{{ $index + 1 }}</span
+            ><span class="title">{{ title }}</span>
           </button>
         </li>
       }

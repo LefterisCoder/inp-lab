@@ -294,10 +294,6 @@ article .icons {
   fill: var(--coral);
 }
 
-table {
-  min-width: 34rem;
-}
-
 tbody th {
   color: var(--ink);
   font-size: var(--text-m);
@@ -336,8 +332,7 @@ dd {
   font-weight: 600;
 }
 
-pre:focus-visible,
-.table-scroll:focus-visible {
+pre:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
@@ -371,6 +366,34 @@ em {
 }
 
 @media (max-width: 560px) {
+  /* The question above, the two answers side by side below it. */
+  tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  th,
+  td {
+    padding: 0;
+    border: 0;
+  }
+
+  tbody th {
+    grid-column: 1 / -1;
+  }
+
+  thead th:first-child {
+    display: none;
+  }
+
+  pre {
+    padding: 16px;
+    font-size: var(--text-s);
+  }
+
   .facts,
   article {
     padding: 24px 20px;

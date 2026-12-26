@@ -11,7 +11,7 @@
   } @else if (current.report; as report) {
     <app-report-view [report]="report" />
   } @else {
-    <h1 class="target-title">{{ runName(current) }}</h1>
+    <h1 class="target-title">{{ breakable(runName(current)) }}</h1>
     <p class="lede">
       <app-status-badge [status]="current.status" />
       · {{ throttlingLabel(current.throttling) }}

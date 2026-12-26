@@ -39,6 +39,9 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   color-scheme: light;
+  /* Safari on a phone turned sideways would enlarge some of the text and not the rest. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 * {
@@ -47,7 +50,7 @@
 
 /* Whatever gets focus stops above the bar, not under it. */
 html:has(app-test-bar .bar) {
-  scroll-padding-bottom: 120px;
+  scroll-padding-bottom: 104px;
 }
 
 body {
@@ -132,9 +135,6 @@ button:disabled {
     transform 150ms var(--ease);
 }
 
-.btn:hover {
-  background: var(--surface-sunken);
-}
 
 .btn:active {
   transform: scale(0.98);
@@ -145,9 +145,16 @@ button:disabled {
   background: var(--coral);
 }
 
-.btn-primary:hover {
-  border-color: #f57353;
-  background: #f57353;
+/* A finger leaves the hover behind on whatever it touched last. */
+@media (hover: hover) {
+  .btn:hover {
+    background: var(--surface-sunken);
+  }
+
+  .btn-primary:hover {
+    border-color: #f57353;
+    background: #f57353;
+  }
 }
 
 a {
@@ -192,8 +199,14 @@ code,
   font-size: 0.9em;
 }
 
+/* The shadow at an edge shows only while there is more behind it. */
 .table-scroll {
   overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--surface) 24px, transparent) left / 48px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 24px, transparent) right / 48px 100% no-repeat local,
+    linear-gradient(to right, rgb(7 54 60 / 0.2), transparent) left / 12px 100% no-repeat,
+    linear-gradient(to left, rgb(7 54 60 / 0.2), transparent) right / 12px 100% no-repeat;
 }
 
 .error-box {
@@ -217,6 +230,7 @@ code,
 
 /* A URL target can be long; let it wrap rather than stretch the table. */
 .target-title {
+  font-size: clamp(26px, 7.4vw, 60px);
   overflow-wrap: anywhere;
 }
 

@@ -143,7 +143,14 @@ test('scans a page and names the slow element itself', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'What the scan tried' })).toBeVisible();
   // Exactly one element is the one the repeats ran against.
   await expect(page.locator('.chosen-tag')).toHaveCount(1);
-  await expect(page.locator('.chosen-row .mono')).not.toBeEmpty();
+  await expect(page.locator('.chosen-row td.mono')).not.toBeEmpty();
+
+  // On a phone the selector moves under the name, and nothing makes the page wider than the screen.
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.getByText('Technical details').click();
+  await expect(page.locator('.chosen-row td.mono')).toBeHidden();
+  await expect(page.locator('.chosen-row .small-only .mono')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test('refuses a private address from the form, with a reason', async ({ page }) => {
@@ -255,17 +262,19 @@ test('stops a running test and moves on to the next one', async ({ page, request
     const created = await request.post('/api/runs', { data: { scenario: 'fast-menu', repeats } });
     return ((await created.json()) as { id: string }).id;
   };
-  // Left alone, the first would keep the only worker busy for a minute.
-  const long = await queue(25);
+  // Left alone, these would keep both workers busy for a minute.
+  const longs = [await queue(25), await queue(25)];
   const next = await queue(1);
 
   await page.goto('/runs');
-  const row = page.getByRole('row').filter({ has: page.locator(`a[href="/runs/${long}"]`) });
-  await row.getByRole('button', { name: 'Stop testing Sample: fast menu' }).click();
-  await expect(row).toContainText('Stopped');
-  await expect(row.getByRole('button')).toHaveCount(0);
+  const rowOf = (id: string) => page.getByRole('row').filter({ has: page.locator(`a[href="/runs/${id}"]`) });
+  for (const long of longs) {
+    await rowOf(long).getByRole('button', { name: 'Stop testing Sample: fast menu' }).click();
+    await expect(rowOf(long)).toContainText('Stopped');
+    await expect(rowOf(long).getByRole('button')).toHaveCount(0);
+  }
   // The list notices the next one by itself.
-  const nextRow = page.getByRole('row').filter({ has: page.locator(`a[href="/runs/${next}"]`) });
+  const nextRow = rowOf(next);
   await expect(nextRow).toContainText(/\d+ ms/, { timeout: 30_000 });
 
   await expect
@@ -274,6 +283,6 @@ test('stops a running test and moves on to the next one', async ({ page, request
     })
     .toBe('COMPLETED');
 
-  await row.getByRole('link').click();
+  await rowOf(longs[0]!).getByRole('link').click();
   await expect(page.getByText('This test was stopped before it finished')).toBeVisible();
 });

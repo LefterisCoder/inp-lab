@@ -1,7 +1,8 @@
 /* Last on the page but always in view: it rests above the bottom edge while the page scrolls. */
 :host {
   position: sticky;
-  bottom: 16px;
+  /* Clear of the line at the bottom of a phone without a home button. */
+  bottom: max(16px, env(safe-area-inset-bottom));
   z-index: 5;
   width: min(100% - 32px, 640px);
   margin-inline: auto;
@@ -90,21 +91,27 @@ button svg {
   }
 }
 
+/* One line on a phone too, or it would cover a fifth of what is being read. */
 @media (max-width: 560px) {
   .bar {
-    flex-wrap: wrap;
     gap: 12px;
-    border-radius: 24px;
+    padding: 8px 8px 8px 16px;
   }
 
-  /* Text beside the ring, the way back below it across the full width. */
-  p {
-    flex-basis: 0;
+  .bar > svg {
+    width: 32px;
+  }
+
+  .bar:has(button) > svg {
+    display: none;
   }
 
   .btn {
-    order: 1;
-    flex-basis: 100%;
+    padding: 0 16px;
+  }
+
+  button {
+    margin-left: -8px;
   }
 }
 

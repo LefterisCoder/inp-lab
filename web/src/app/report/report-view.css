@@ -150,11 +150,13 @@ h1 {
   transition: background-color 150ms var(--ease);
 }
 
-.pills button:hover {
-  background: var(--surface-sunken);
+@media (hover: hover) {
+  .pills button:not(.on):hover {
+    background: var(--surface-sunken);
+  }
 }
 
-.pills span {
+.number {
   width: 28px;
   border-radius: 50%;
   background: var(--surface-sunken);
@@ -163,7 +165,7 @@ h1 {
   line-height: 28px;
 }
 
-.pills .seen span {
+.pills .seen .number {
   background: var(--quick);
 }
 
@@ -172,7 +174,7 @@ h1 {
   color: var(--surface);
 }
 
-.pills .on span {
+.pills .on .number {
   background: var(--coral);
 }
 
@@ -288,6 +290,22 @@ h2 {
 }
 
 @media (max-width: 560px) {
+  /* Only the numbers, on one line. The title of the one showing is the heading right below. */
+  .pills button {
+    position: relative;
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .pills .title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
   .findings {
     padding: 24px 20px;
     border-radius: 24px;

@@ -217,35 +217,36 @@
       There are two kinds of measurement, and you need both. Real visits tell you <em>whether</em>
       there is a problem. A test like ours helps you find <em>what</em> causes it.
     </p>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Real visits and lab tests compared">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col"></th>
-            <th scope="col"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.people" /></svg> Real visits (“field”)</th>
-            <th scope="col"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.flask" /></svg> A test (“lab”)</th>
+    <!-- Laid out as a grid on a phone, which would cost the table its meaning without the roles. -->
+    <div>
+      <table role="table" aria-label="Real visits and lab tests compared">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col"></th>
+            <th role="columnheader" scope="col"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.people" /></svg> Real visits (“field”)</th>
+            <th role="columnheader" scope="col"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.flask" /></svg> A test (“lab”)</th>
           </tr>
         </thead>
-        <tbody>
-          <tr>
-            <th scope="row">Who taps</th>
-            <td>Your visitors, on their own phones</td>
-            <td>A program, on a computer made slower on purpose</td>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th role="rowheader" scope="row">Who taps</th>
+            <td role="cell">Your visitors, on their own phones</td>
+            <td role="cell">A program, on a computer made slower on purpose</td>
           </tr>
-          <tr>
-            <th scope="row">Gives you</th>
-            <td>Your true INP</td>
-            <td>The time of the taps it tried, and what made them slow</td>
+          <tr role="row">
+            <th role="rowheader" scope="row">Gives you</th>
+            <td role="cell">Your true INP</td>
+            <td role="cell">The time of the taps it tried, and what made them slow</td>
           </tr>
-          <tr>
-            <th scope="row">Good for</th>
-            <td>Knowing where you stand, and whether a fix worked</td>
-            <td>Finding the cause, and checking a page before it goes live</td>
+          <tr role="row">
+            <th role="rowheader" scope="row">Good for</th>
+            <td role="cell">Knowing where you stand, and whether a fix worked</td>
+            <td role="cell">Finding the cause, and checking a page before it goes live</td>
           </tr>
-          <tr>
-            <th scope="row">Weak at</th>
-            <td>Telling you why</td>
-            <td>Guessing what real people will tap</td>
+          <tr role="row">
+            <th role="rowheader" scope="row">Weak at</th>
+            <td role="cell">Telling you why</td>
+            <td role="cell">Guessing what real people will tap</td>
           </tr>
         </tbody>
       </table>

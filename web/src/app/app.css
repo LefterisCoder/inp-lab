@@ -2,6 +2,8 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  /* Without the strip a phone's browser hides behind its own bar. */
+  min-height: 100dvh;
 }
 
 .skip-link {
@@ -30,6 +32,7 @@
 
 .wordmark {
   display: flex;
+  min-height: 44px;
   align-items: center;
   gap: 12px;
   font-weight: 800;
@@ -56,8 +59,10 @@
   transition: background-color 150ms var(--ease);
 }
 
-.masthead nav a:hover {
-  background: var(--surface-sunken);
+@media (hover: hover) {
+  .masthead nav a:not(.current):hover {
+    background: var(--surface-sunken);
+  }
 }
 
 .masthead nav a.current {
@@ -82,6 +87,15 @@ main {
 }
 
 @media (max-width: 480px) {
+  .masthead .shell {
+    gap: 4px 24px;
+    padding-block: 12px;
+  }
+
+  .masthead nav {
+    gap: 0;
+  }
+
   .masthead nav a {
     padding: 0 12px;
   }

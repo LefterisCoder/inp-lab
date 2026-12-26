@@ -2,7 +2,7 @@
   <section class="card">
     <h2>What the scan tried</h2>
     <p class="note">
-      Nothing was named in advance. Each interactive element was tapped once, and the
+      Nothing was named in advance. Each interactive element was tried, and the
       slowest was then measured properly. That is where the numbers above come from.
       Links that lead to another page are skipped, because tapping one times a page load
       rather than an interaction. Where a tap opened a route of a single-page app, a few
@@ -14,9 +14,9 @@
           <tr>
             <th scope="col">Picture</th>
             <th scope="col">Element</th>
-            <th scope="col">Selector</th>
-            <th scope="col" class="num">One tap</th>
-            <th scope="col" class="num">Shift</th>
+            <th scope="col" class="aside">Selector</th>
+            <th scope="col" class="num">Quickest tap</th>
+            <th scope="col" class="num aside">Shift</th>
           </tr>
         </thead>
         <tbody>
@@ -37,8 +37,14 @@
                 @if (element.route; as route) {
                   <span class="found-on">on {{ route }}</span>
                 }
+                <span class="small-only">
+                  <span class="mono">{{ element.selector }}</span>
+                  @if (element.routeChangedTo; as routedTo) {
+                    <span class="route-tag">→ {{ routedTo }}</span>
+                  }
+                </span>
               </td>
-              <td class="mono">
+              <td class="mono aside">
                 {{ element.selector }}
                 @if (element.routeChangedTo; as routedTo) {
                   <span class="route-tag">→ {{ routedTo }}</span>
@@ -53,7 +59,7 @@
                   {{ element.latencyMs | number: '1.0-1' }} ms
                 }
               </td>
-              <td class="num">
+              <td class="num aside">
                 {{ element.skipped ? '—' : (element.shiftAfterInteraction | number: '1.0-4') }}
               </td>
             </tr>
@@ -62,7 +68,8 @@
       </table>
     </div>
     <p class="note">
-      A single tap each is noisy, so it only decides which element to look at. The median
+      Each was tapped once, and the slowest once more to be sure, with the quicker tap counting.
+      That only decides which element to look at. The median
       and the script attribution come from the repeats that followed.
     </p>
 

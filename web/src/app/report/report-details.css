@@ -34,6 +34,7 @@ details section {
 }
 
 summary {
+  padding-block: 8px;
   cursor: pointer;
   font-size: var(--text-xl);
   font-weight: 800;
@@ -42,7 +43,7 @@ summary {
 .env {
   margin: 12px 0 0;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 4px 16px;
 }
 
@@ -52,6 +53,7 @@ summary {
 
 .env dd {
   margin: 0;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
@@ -79,9 +81,8 @@ th:last-child {
 
 .route-tag {
   display: inline-block;
-  margin-left: 4px;
   color: var(--accent);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .spa-note {
@@ -119,4 +120,50 @@ th:last-child {
   color: var(--ink-muted);
   font-size: var(--text-s);
   overflow-wrap: anywhere;
+}
+
+.small-only {
+  display: none;
+}
+
+/* On a phone the picture shrinks and the selector moves under the name, so the time stays in view. */
+@media (max-width: 760px) {
+  .aside {
+    display: none;
+  }
+
+  .small-only {
+    display: block;
+    margin-top: 4px;
+    color: var(--ink-muted);
+    font-size: var(--text-s);
+    overflow-wrap: anywhere;
+  }
+
+  /* A long one would push the next element off the screen. A wider window shows it whole. */
+  .small-only .mono {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .shot-cell img {
+    width: 72px;
+  }
+
+  th,
+  td {
+    padding-inline: 6px;
+  }
+
+  td:first-child,
+  th:first-child {
+    padding-left: 8px;
+  }
+
+  td:last-child,
+  th:last-child {
+    padding-right: 8px;
+  }
 }
