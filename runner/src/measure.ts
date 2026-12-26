@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
+import { chromium, errors, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
 import { attributeScripts, longestInteraction } from './attribution.ts';
 import { cumulativeLayoutShift, shiftAfterInteraction } from './cls.ts';
 import { installCollectors } from './collect.ts';
@@ -38,6 +38,8 @@ const MAX_RELOAD_RETRIES = 2;
 // Each route costs a page load to search and one more per element, so a few of each.
 const MAX_ROUTES = 3;
 const MAX_CANDIDATES_PER_ROUTE = 3;
+/// How many of the slowest get a second tap before one of them is believed.
+const MAX_SECOND_TAPS = 3;
 // On a slow phone that adds up, and others are waiting for the worker: past this, what has
 // been tried so far has to do. The page itself is always tried in full.
 const ROUTE_BUDGET_MS = 8 * 60_000;
@@ -163,7 +165,8 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
  * Where a tap turns out to open a route of a single-page app, that route is searched as well:
  * its elements count toward the same visit's INP, and no address leads a scan to them.
  *
- * A single probe is noisy, which is why it only decides *which* element to look at: the
+ * A single probe is noisy, so whichever comes out slowest is tapped once more before it is
+ * believed. Even then probes only decide *which* element to look at: the
  * headline numbers and the script attribution all come from the repeats that follow.
  */
 async function scanThenMeasure(
@@ -214,7 +217,12 @@ async function scanThenMeasure(
     if (Date.now() > deadline) break;
     tellScan(probed.length, probed.length, `“${entry.label}” opens ${entry.route}. Looking there too.`);
     // One route that cannot be reached again is no reason to lose the rest.
-    const route = await discoverCandidates(browser, options, entry, () => {}, known).catch(() => null);
+    const route = await discoverCandidates(browser, options, entry, () => {}, known).catch(
+      (error: unknown) => {
+        if (error instanceof BlockedError) throw error;
+        return null;
+      },
+    );
     if (route === null) continue;
     for (const key of route.seen) known.add(key);
     routes.push({ entry, found: route.kept });
@@ -222,6 +230,16 @@ async function scanThenMeasure(
   const total = probed.length + routes.reduce((sum, { found }) => sum + found.length, 0);
   for (const { entry, found } of routes) await probeAll(found, entry, total);
   tellScan(total, total, `${before} Picking the slowest.`);
+  await confirmSlowest(probed, (element) =>
+    probe(
+      browser,
+      options,
+      element,
+      routes.find((each) => each.entry.route === element.route)?.entry ?? null,
+      (note) => tellScan(total, total, note),
+    ),
+    (note) => tellScan(total, total, note),
+  );
 
   // An element can pass its one probe and still fail a repeat. That rules out the element,
   // not the page, so the next slowest is measured instead.
@@ -247,12 +265,43 @@ async function scanThenMeasure(
         measuredSelector: selector,
       };
     } catch (error) {
+      if (error instanceof BlockedError) throw error;
       probed[probed.indexOf(slowest)] = { ...slowest, skipped: describeProbeFailure(error) };
     }
   }
 
   const reasons = probed.map((element) => `${element.selector}: ${element.skipped}`).join('; ');
   throw new Error(`None of the ${probed.length} elements found could be measured. ${reasons}`);
+}
+
+/**
+ * Taps the slowest element again, and the next one that comes out on top, until the one on top
+ * has had two taps. The quicker counts: anything else going on can slow a tap down, never
+ * speed it up.
+ */
+async function confirmSlowest(
+  probed: ElementResult[],
+  tapAgain: (element: ElementResult) => Promise<ElementResult>,
+  tell: (note: string) => void,
+): Promise<void> {
+  // With nothing to compare it with, it is the slowest whatever a second tap says.
+  if (probed.filter((element) => element.skipped === null).length < 2) return;
+
+  const confirmed = new Set<ElementResult>();
+  while (confirmed.size < MAX_SECOND_TAPS) {
+    const slowest = pickSlowest(probed);
+    if (slowest === null || slowest.latencyMs === null || confirmed.has(slowest)) return;
+
+    tell(`“${slowest.label}” ${tookWords(slowest.latencyMs)}. Tapping it once more to be sure.`);
+    const again = await tapAgain(slowest);
+    // A second tap that could not be timed says nothing about the first.
+    const quicker = again.skipped === null && (again.latencyMs ?? 0) < slowest.latencyMs;
+    const kept = quicker
+      ? { ...again, routeChangedTo: again.routeChangedTo ?? slowest.routeChangedTo }
+      : slowest;
+    probed[probed.indexOf(slowest)] = kept;
+    confirmed.add(kept);
+  }
 }
 
 /** Prefers a measured element; an unmeasurable one is never chosen. */
@@ -369,7 +418,7 @@ async function reachableCandidates(
 async function probe(
   browser: Browser,
   options: CalibratedOptions,
-  candidate: Candidate,
+  candidate: Pick<Candidate, 'selector' | 'label' | 'tag'>,
   entry: Entry | null,
   tell: (note: string) => void,
 ): Promise<ElementResult> {
@@ -411,6 +460,7 @@ async function probe(
       screenshot: outcome.screenshot,
     };
   } catch (error) {
+    if (error instanceof BlockedError) throw error;
     // The tap is what failed, and the picture is taken just before it: there is none.
     return { ...base, latencyMs: null, clsOfficial: 0, shiftAfterInteraction: 0, scripts: [],
       skipped: describeProbeFailure(error), screenshot: null };
@@ -521,6 +571,35 @@ function patience({ cpuRate }: ThrottlingProfile): number {
   return Math.max(1, cpuRate / 4);
 }
 
+/**
+ * The site would not give our browser its scripts. Whatever is tapped then answers at once,
+ * because nothing is behind it, so there is no result to report and no point in going on.
+ */
+class BlockedError extends Error {
+  constructor() {
+    super(
+      'This site sent our browser a check for bots instead of its own scripts. Nothing on the ' +
+        'page works then, so any result would be wrong. If the site is yours, ask whoever looks ' +
+        'after its protection to let our tests through.',
+    );
+  }
+}
+
+/**
+ * Counts the page's own scripts that came back as a web page. One can be an old link nobody
+ * removed; when it is at least half of them, something stands between us and the site.
+ */
+function watchScripts(page: Page, origin: string): () => boolean {
+  let scripts = 0;
+  let pages = 0;
+  page.on('response', (response) => {
+    if (response.request().resourceType() !== 'script' || !response.url().startsWith(`${origin}/`)) return;
+    scripts += 1;
+    if (response.headers()['content-type']?.includes('text/html')) pages += 1;
+  });
+  return () => pages > 0 && pages * 2 >= scripts;
+}
+
 /** Loads the target under the run's throttling and lets it settle. */
 async function openPage(context: BrowserContext, options: CalibratedOptions): Promise<Page> {
   const { target, throttling, origin } = options;
@@ -539,11 +618,15 @@ async function openPage(context: BrowserContext, options: CalibratedOptions): Pr
   // Applied before navigation so the page loads under the same CPU budget.
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: options.cpuRate });
 
-  const response = await page.goto(targetHref(target, origin), {
-    waitUntil: 'load',
-    timeout: NAVIGATION_TIMEOUT_MS * patience(throttling),
+  const href = targetHref(target, origin);
+  const isBlocked = watchScripts(page, new URL(href).origin);
+  const timeout = NAVIGATION_TIMEOUT_MS * patience(throttling);
+  const response = await page.goto(href, { waitUntil: 'load', timeout }).catch((error: unknown) => {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    throw new Error(`The page did not finish loading within ${Math.round(timeout / 1000)} seconds.`);
   });
   assertLandedWhereExpected(target, page.url(), response?.status());
+  if (isBlocked()) throw new BlockedError();
   await page.waitForTimeout(targetSettleMs(target) * patience(throttling));
   return page;
 }

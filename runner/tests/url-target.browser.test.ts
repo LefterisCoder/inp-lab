@@ -301,9 +301,16 @@ describe('a page whose taps do not always land the same way', () => {
   async function scanPage(
     html: (load: number) => string,
     onProgress?: (progress: MeasureProgress) => void,
+    script: (load: number) => { type: string; body: string } = () => ({ type: 'text/javascript', body: '' }),
   ) {
     let loads = 0;
     const site = createServer((request, response) => {
+      if (request.url === '/app.js') {
+        const { type, body } = script(loads);
+        response.setHeader('content-type', type);
+        response.end(body);
+        return;
+      }
       response.setHeader('content-type', 'text/html; charset=utf-8');
       response.end(request.url === '/' ? html(++loads) : '<h1>Elsewhere</h1>');
     });
@@ -460,6 +467,36 @@ describe('a page whose taps do not always land the same way', () => {
       'See results',
     ]);
   }, 90_000);
+
+  it('does not fall for an element that was slow only once', async () => {
+    // Load 1 is the discovery. The hiccup hits the first tap on the first button, load 2.
+    const outcome = await scanPage(
+      (load) => `<button id="hiccup">Hiccup</button><button id="slow">Slow</button><script>
+        ${SLOW}
+        document.querySelector('#hiccup').onclick = () => {
+          const until = performance.now() + (${load} === 2 ? 600 : 5);
+          while (performance.now() < until);
+        };
+      </script>`,
+    );
+
+    expect(outcome.measuredSelector).toBe('#slow');
+    const hiccup = outcome.elements?.find((element) => element.selector === '#hiccup');
+    expect(hiccup?.latencyMs ?? 0).toBeLessThan(150);
+  }, 60_000);
+
+  it('gives no result when a site sends a bot check instead of its scripts', async () => {
+    // From the second load on, as when a protection makes up its mind halfway through a scan.
+    const scan = scanPage(
+      () => '<button id="buy">Buy</button><script src="/app.js"></script>',
+      undefined,
+      (load) =>
+        load === 1
+          ? { type: 'text/javascript', body: '' }
+          : { type: 'text/html', body: '<html><script src="/check"></script></html>' },
+    );
+    await expect(scan).rejects.toThrow(/check for bots instead of its own scripts/);
+  }, 60_000);
 
   it('waits for an app that draws itself after load', async () => {
     const outcome = await scanPage(

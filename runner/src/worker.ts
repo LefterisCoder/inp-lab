@@ -35,6 +35,8 @@ let current: { readonly runId: string; readonly abort: AbortController } | null 
 // shortcut: kept in memory, so a worker that restarts measures a stopped run for nothing. The
 // API ignores the result; ask it before starting if that ever costs too much.
 const stopped = new Set<string>();
+/** As long as the API lets a run wait. Another worker may have had it, and then it never comes. */
+const FORGET_STOPPED_MS = 3 * 60 * 60_000;
 
 function log(message: string, extra: Record<string, unknown> = {}): void {
   process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), message, ...extra })}\n`);
@@ -146,7 +148,9 @@ async function listenForStops(channel: Channel): Promise<void> {
       } else if (current?.runId === parsed.data.runId) {
         current.abort.abort();
       } else {
-        stopped.add(parsed.data.runId);
+        const { runId } = parsed.data;
+        stopped.add(runId);
+        setTimeout(() => stopped.delete(runId), FORGET_STOPPED_MS).unref();
       }
     },
     { noAck: true },

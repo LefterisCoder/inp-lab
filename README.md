@@ -28,7 +28,7 @@ docker compose up -d --build
 Then open **http://127.0.0.1:4200**, pick "tap the menu", and watch the run go
 `QUEUED → RUNNING → COMPLETED` live before landing on its report.
 
-That command starts PostgreSQL, RabbitMQ, the API, one measurement worker and the UI.
+That command starts PostgreSQL, RabbitMQ, the API, two measurement workers and the UI.
 To queue a run without the UI:
 
 ```sh
@@ -114,7 +114,8 @@ the database. See [`api/README.md`](api/README.md) for the delivery guarantees,
   re-allows only the three syscalls the sandbox needs. A test asserts the shipped code
   cannot disable it, and CI proves the hardened container still runs while Docker's default
   profile still blocks it.
-- One measurement at a time per worker, repeated, reported as a median.
+- One measurement at a time per worker, repeated, reported as a median. `WORKERS` sets how many
+  workers there are; `compose.yaml` says what more of them does to the numbers.
 - **A user-supplied URL is resolved and checked before it is loaded**, and refused if any
   address is loopback, private, link-local, carrier-grade NAT, multicast or reserved. The
   validated address is pinned into Chromium's resolver, so a name cannot resolve public at

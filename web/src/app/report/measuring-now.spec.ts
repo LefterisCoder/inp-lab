@@ -123,7 +123,7 @@ describe('MeasuringNow', () => {
 
   it('has something to say before the worker does', () => {
     expect(textOf(render(run('RUNNING')))).toContain('Starting the browser');
-    expect(textOf(render(run('QUEUED')))).toContain('Waiting for the test before yours');
+    expect(textOf(render(run('QUEUED')))).toContain('Waiting for one of them to finish');
   });
 
   it('announces a single-page app once a tap has proved it, with where it will look', () => {

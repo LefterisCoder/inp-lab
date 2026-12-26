@@ -80,6 +80,11 @@ services:
   worker:
     build:
       context: ./runner
+    # How many tests run at once. They share the CPU, and with it the accuracy: on ten cores
+    # two read the same as one, three were about 10% slower, and at four single taps jumped
+    # by half. Allow about four cores for each before raising this.
+    deploy:
+      replicas: ${WORKERS:-2}
     # The runner image's entrypoint is the CLI; the worker is the same code driven by
     # the queue instead of by arguments.
     entrypoint: ["node", "src/worker.ts"]

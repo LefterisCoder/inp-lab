@@ -91,7 +91,7 @@ export class MeasuringNow implements OnDestroy {
 
   /** The step in one sentence. */
   protected readonly plan = computed(() => {
-    if (this.queued()) return 'One test runs at a time. Yours starts by itself.';
+    if (this.queued()) return 'Other tests are running right now. Yours starts by itself.';
 
     const progress = this.run().progress;
     if (progress?.total && progress.phase === 'measuring') {
@@ -110,7 +110,7 @@ export class MeasuringNow implements OnDestroy {
   protected readonly note = computed(
     () =>
       this.run().progress?.note ??
-      (this.queued() ? 'Waiting for the test before yours to finish.' : 'Starting the browser.'),
+      (this.queued() ? 'Waiting for one of them to finish.' : 'Starting the browser.'),
   );
 
   protected readonly elapsed = computed(() => {

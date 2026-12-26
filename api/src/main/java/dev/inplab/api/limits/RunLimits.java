@@ -45,7 +45,7 @@ public class RunLimits {
         if (queued >= properties.maxQueueDepth()) {
             log.warn("Turning a run away: {} already queued", queued);
             throw new LimitExceededException(
-                    "The queue is full with %d runs waiting. Measurements run one at a time, so please try again shortly."
+                    "The queue is full with %d tests waiting. Please try again in a few minutes."
                             .formatted(queued),
                     60,
                     true);

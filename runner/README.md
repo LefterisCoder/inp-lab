@@ -220,7 +220,8 @@ stopping once the scan has taken eight minutes. A
 route is entered by tapping what leads to it, every time: its own address may not work, or may
 show something else. What lies further in, such as a page behind a form, is not reached.
 
-A single probe is noisy, so it only decides *which* element to look at. Where two are
+A single probe is noisy, so whichever element comes out slowest is tapped once more, up to three
+times over, and the quicker tap counts. Probes only decide *which* element to look at. Where two are
 equally slow, the one that also moves the page wins, since that is the more interesting of
 the two.
 
@@ -229,6 +230,12 @@ the two.
 `PUT /api/runs/{id}/stop` marks a run stopped and tells every worker through the `inp-lab.control`
 fanout exchange. The one measuring it closes the browser and takes the next job; a run still in
 the queue is skipped when its turn comes.
+
+## Sites that keep bots out
+
+Some protections let the page through but answer its scripts with a check for bots. The page then
+looks right and does nothing, and every tap on it is quick. When at least half of a site's own
+scripts come back as HTML the run fails and says so. Nothing is done to get past the check.
 
 ## Known limits
 
