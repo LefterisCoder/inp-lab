@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeError, runJobSchema } from '../src/messages.ts';
+import { describeError, encodeEvent, runJobSchema } from '../src/messages.ts';
 
 const validJob = {
   runId: '2e566119-7753-4c2c-ad09-152abb96dfed',
@@ -78,5 +78,29 @@ describe('describeError', () => {
 
   it('truncates very long messages so they stay readable in the API', () => {
     expect(describeError(new Error('x'.repeat(2000)))).toHaveLength(500);
+  });
+});
+
+describe('encodeEvent', () => {
+  const runId = validJob.runId;
+  const decoded = (report: unknown) =>
+    JSON.parse(encodeEvent({ runId, status: 'completed', report }).toString('utf8'));
+
+  it('drops what the database cannot store', () => {
+    expect(decoded({ label: 'a\0b' }).report.label).toBe('ab');
+    expect(encodeEvent({ runId, status: 'failed', error: 'no\0pe' }).toString()).toContain('"nope"');
+  });
+
+  it('caps names and lists a page made absurdly long, and leaves pictures whole', () => {
+    const picture = `data:image/jpeg;base64,${'A'.repeat(50_000)}`;
+    const { report } = decoded({ name: 'x'.repeat(2e7), scripts: Array(5000).fill(1), picture });
+    expect(report.name).toHaveLength(4000);
+    expect(report.scripts).toHaveLength(200);
+    expect(report.picture).toBe(picture);
+  });
+
+  it('fails a run whose result the broker would refuse', () => {
+    const event = decoded({ picture: `data:image/jpeg;base64,${'A'.repeat(2e7)}` });
+    expect(event).toEqual({ runId, status: 'failed', error: 'The result was too large to keep.' });
   });
 });

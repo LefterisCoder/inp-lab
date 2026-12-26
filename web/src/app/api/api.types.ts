@@ -147,7 +147,6 @@ export interface RunRow {
   medianLatencyMs: number | null;
   createdAt: string;
   finishedAt: string | null;
-  mine: boolean;
 }
 
 export interface CreateRun {

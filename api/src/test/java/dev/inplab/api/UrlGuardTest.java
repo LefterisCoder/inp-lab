@@ -33,6 +33,11 @@ class UrlGuardTest {
         "240.0.0.1,          reserved",
         "::1,                loopback",
         "fd00::1,            unique local",
+        "::7f00:1,           IPv4-compatible",
+        "64:ff9b::7f00:1,    NAT64",
+        "64:ff9b:1::7f00:1,  NAT64",
+        "2001:0:7f00:1::,    Teredo",
+        "2002:7f00:1::,      6to4",
         "fe80::1,            'link-local, including cloud metadata'",
     })
     void namesWhyAnAddressIsRefused(String address, String expected) throws Exception {

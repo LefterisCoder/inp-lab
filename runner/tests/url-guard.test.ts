@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedRangeFor, checkUrl, resolverRulesFor, unwrapMappedIpv4 } from '../src/url-guard.ts';
+import { blockedRangeFor, checkUrl, unwrapMappedIpv4 } from '../src/url-guard.ts';
 
 /** Pretends every name resolves to one chosen address, so no network is needed. */
 const resolvingTo = (...addresses: string[]) =>
@@ -20,6 +20,13 @@ describe('blockedRangeFor', () => {
     ['255.255.255.255', 'reserved'],
     ['::1', 'loopback'],
     ['fd00::1', 'unique local'],
+    ['fec0::1', 'site-local'],
+    // Each of these carries 127.0.0.1 inside.
+    ['::7f00:1', 'unspecified or IPv4-compatible'],
+    ['64:ff9b::7f00:1', 'NAT64'],
+    ['64:ff9b:1::7f00:1', 'NAT64'],
+    ['2001:0:7f00:1::', 'Teredo'],
+    ['2002:7f00:1::', '6to4'],
     ['fe80::1', 'link-local'],
     ['::ffff:127.0.0.1', 'loopback'],
     ['::ffff:7f00:1', 'loopback'],
@@ -135,41 +142,5 @@ describe('checkUrl', () => {
     const result = await checkUrl(`https://example.com/${'a'.repeat(2100)}`, { resolve: PUBLIC });
     expect(result.ok).toBe(false);
     expect((result as { reason: string }).reason).toMatch(/too long/);
-  });
-});
-
-describe('resolverRulesFor', () => {
-  it('pins the validated name to the validated address, so it cannot be rebound', async () => {
-    const target = await checkUrl('https://example.com/', { resolve: PUBLIC });
-    expect(target.ok).toBe(true);
-    if (!target.ok) return;
-
-    expect(resolverRulesFor(target, 'pin-target-only')).toBe('MAP example.com 93.184.216.34:443');
-  });
-
-  it('can also make every other name unresolvable, for self-contained pages', async () => {
-    const target = await checkUrl('https://example.com/', { resolve: PUBLIC });
-    expect(target.ok).toBe(true);
-    if (!target.ok) return;
-
-    const rules = resolverRulesFor(target, 'isolate');
-    expect(rules).toBe('MAP example.com 93.184.216.34:443,MAP * ~NOTFOUND');
-  });
-
-  it('leaves other names resolvable in pin-target-only mode, so real pages still load', async () => {
-    const target = await checkUrl('https://example.com/', { resolve: PUBLIC });
-    expect(target.ok).toBe(true);
-    if (!target.ok) return;
-
-    // A site whose framework comes from a CDN must still get it, or the interaction we
-    // are measuring never exists.
-    expect(resolverRulesFor(target, 'pin-target-only')).not.toContain('NOTFOUND');
-  });
-
-  it('brackets an IPv6 address so the rule parses', async () => {
-    const target = await checkUrl('https://example.com/', { resolve: resolvingTo('2606:4700:4700::1111') });
-    expect(target.ok).toBe(true);
-    if (!target.ok) return;
-    expect(resolverRulesFor(target, 'pin-target-only')).toContain('[2606:4700:4700::1111]:443');
   });
 });

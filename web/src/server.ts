@@ -5,6 +5,7 @@ import {
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import express from 'express';
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -12,6 +13,15 @@ import { pipeline } from 'node:stream/promises';
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
+app.disable('x-powered-by');
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // A run's address is what lets someone open it, so it is not told to the sites we link to.
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+
 /**
  * Angular's SSR engine validates the Host header to prevent server-side request forgery,
  * and refuses any host not on this list. Set ALLOWED_HOSTS to the real domain in
@@ -25,7 +35,7 @@ const allowedHosts = (process.env['ALLOWED_HOSTS'] ?? 'localhost,127.0.0.1')
 const angularApp = new AngularNodeAppEngine({ allowedHosts });
 
 /**
- * Forwards /api and /actuator to the API so the browser sees one origin, which keeps
+ * Forwards /api to the API so the browser sees one origin, which keeps
  * permissive CORS out of the API entirely. In production nginx does this instead
  * (milestone 4); in development the Angular dev server's proxy does it.
  *
@@ -46,17 +56,22 @@ const HOP_BY_HOP = new Set([
   'trailer',
 ]);
 
-app.use(['/api', '/actuator'], async (req, res) => {
-  const target = new URL(req.originalUrl, apiOrigin);
-  const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+// The largest thing anyone sends is an address of 2048 characters and a selector.
+const readBody = express.raw({ type: () => true, limit: '16kb' });
+
+app.use('/api', readBody, async (req, res) => {
+  // A request line may carry a whole address instead of a path, host included. Only the path
+  // is taken from it, or anyone could have this server fetch whatever it can reach.
+  const { pathname, search } = new URL(req.originalUrl, apiOrigin);
+  const target = new URL(apiOrigin);
+  target.pathname = pathname;
+  target.search = search;
 
   try {
     const upstream = await fetch(target, {
       method: req.method,
       headers: requestHeaders(req),
-      body: hasBody ? (Readable.toWeb(req) as ReadableStream<Uint8Array>) : undefined,
-      // Required by Node's fetch when streaming a request body.
-      ...(hasBody ? { duplex: 'half' } : {}),
+      body: Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : undefined,
       redirect: 'manual',
     });
 
@@ -75,8 +90,9 @@ app.use(['/api', '/actuator'], async (req, res) => {
       res.end();
     }
   } catch (error) {
+    console.error('the API is not reachable', error);
     if (!res.headersSent) {
-      res.status(502).json({ error: 'the API is not reachable', detail: String(error) });
+      res.status(502).json({ error: 'the API is not reachable' });
     } else {
       res.end();
     }
@@ -114,13 +130,40 @@ app.use(
 );
 
 /**
+ * Lets a page run its own scripts and nothing else. The few inline ones are marked with a
+ * value nobody can guess, new for every response, in place of the marker in index.html.
+ */
+async function withContentPolicy(page: Response): Promise<Response> {
+  if (!page.headers.get('content-type')?.startsWith('text/html')) return page;
+  const nonce = randomBytes(16).toString('base64');
+  const headers = new Headers(page.headers);
+  headers.delete('content-length');
+  headers.set(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      `script-src 'self' 'nonce-${nonce}'`,
+      // Charts and dials are sized with style attributes, which cannot carry the value.
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; '),
+  );
+  const html = (await page.text()).replaceAll('CSP_NONCE', nonce);
+  return new Response(html, { status: page.status, statusText: page.statusText, headers });
+}
+
+/**
  * Handle all other requests by rendering the Angular application.
  */
 app.use((req, res, next) => {
   angularApp
     .handle(req)
-    .then((response) =>
-      response ? writeResponseToNodeResponse(response, res) : next(),
+    .then(async (response) =>
+      response ? writeResponseToNodeResponse(await withContentPolicy(response), res) : next(),
     )
     .catch(next);
 });

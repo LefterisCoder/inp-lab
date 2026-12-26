@@ -1,5 +1,5 @@
 <h1>Recent runs</h1>
-<p class="lede">The last 20 tests, newest first</p>
+<p class="lede">Your last 20 tests, newest first</p>
 
 @if (runs.isLoading() && !runs.hasValue()) {
   <p class="card">Loading…</p>
@@ -39,7 +39,7 @@
                   <span class="sr-only">, {{ VERDICT_WORDS[verdict] }}</span>
                 } @else {
                   <app-status-badge [status]="row.status" />
-                  @if (row.mine && !isTerminal(row.status)) {
+                  @if (!isTerminal(row.status)) {
                     <app-stop-button [runId]="row.id" [name]="runName(row)" />
                   }
                 }

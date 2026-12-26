@@ -51,8 +51,11 @@ function runnerCatalog() {
   return JSON.parse(output);
 }
 
+/** Says whose run it is, as a browser would. */
+let cookie = '';
+
 async function getJson(path, init) {
-  const response = await fetch(`${baseUrl}${path}`, init);
+  const response = await fetch(`${baseUrl}${path}`, { headers: { cookie }, ...init });
   const text = await response.text();
   let body = null;
   try {
@@ -100,6 +103,7 @@ async function main() {
 
   console.log(`\nMeasuring ${scenario} (${repeats} repeats):`);
   const createResponse = await fetch(`${baseUrl}/api/runs`, postJson({ scenario, repeats }));
+  cookie = createResponse.headers.get('set-cookie')?.split(';')[0] ?? '';
   const created = { status: createResponse.status, body: await createResponse.json() };
   check('the run is accepted', created.status === 201, `HTTP ${created.status}`);
   check(
@@ -147,6 +151,8 @@ async function main() {
 
   const list = (await getJson('/api/runs?limit=5')).body;
   check('the run appears in the listing', list.some((run) => run.id === created.body.id));
+  const strangers = (await getJson('/api/runs?limit=100', { headers: {} })).body;
+  check('nobody else sees it there', strangers.length === 0);
   check('the listing carries the median but not the whole report', list[0].medianLatencyMs > 0 && list[0].report === undefined);
 
   console.log('\nThe UI serves it:');

@@ -6,7 +6,7 @@ public class LimitExceededException extends RuntimeException {
     private final int retryAfterSeconds;
     private final boolean serviceBusy;
 
-    LimitExceededException(String message, int retryAfterSeconds, boolean serviceBusy) {
+    public LimitExceededException(String message, int retryAfterSeconds, boolean serviceBusy) {
         super(message);
         this.retryAfterSeconds = retryAfterSeconds;
         this.serviceBusy = serviceBusy;

@@ -36,7 +36,6 @@ const row = (id: string) => ({
   medianLatencyMs: null,
   createdAt: '2026-12-22T20:00:00Z',
   finishedAt: null,
-  mine: true,
 });
 
 /** Stands in for the live stream: remembers what is open and lets the test send snapshots. */

@@ -59,7 +59,7 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        client = RestClient.builder().baseUrl("http://localhost:" + port).build();
+        client = visitor("me");
         jdbc.sql("DELETE FROM runs").update();
         drainRunsQueue();
     }
@@ -445,7 +445,7 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
     @Test
     void refusesToStopSomeoneElsesRun() {
         var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
-        jdbc.sql("UPDATE runs SET client_key = 'someone-else' WHERE id = :id").param("id", runId).update();
+        jdbc.sql("UPDATE runs SET owner_key = 'someone-else' WHERE id = :id").param("id", runId).update();
 
         var refused = putStop(runId);
         assertThat(refused.getStatusCode().value()).isEqualTo(403);
@@ -453,9 +453,64 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
         assertThat(getRun(runId).path("status").asString()).isEqualTo("QUEUED");
         assertThat(getRun(runId).path("mine").asBoolean()).isFalse();
 
-        var listed = readJson(client.get().uri("/api/runs").retrieve().body(String.class)).get(0);
-        assertThat(listed.path("mine").asBoolean()).isFalse();
         assertThat(putStop(UUID.randomUUID()).getStatusCode().value()).isEqualTo(404);
+    }
+
+    // ---------- whose run it is ----------
+
+    @Test
+    void givesANewVisitorACookieThatScriptsCannotRead() {
+        var created = RestClient.create("http://localhost:" + port).post().uri("/api/runs")
+                .header("content-type", "application/json")
+                .body(Map.of("scenario", "slow-menu"))
+                .retrieve().toEntity(String.class);
+
+        assertThat(created.getHeaders().getFirst("Set-Cookie"))
+                .matches("visitor=[0-9a-f-]{36};.*")
+                .contains("HttpOnly", "SameSite=Lax");
+        assertThat(readJson(created.getBody()).path("mine").asBoolean()).isTrue();
+    }
+
+    @Test
+    void listsOnlyAVisitorsOwnRunsAndOpensTheOthersByLink() {
+        var id = postRun(Map.of("scenario", "slow-menu")).path("id").asString();
+
+        assertThat(listFor(client)).hasSize(1);
+        // The same address, as in one office, but another browser.
+        assertThat(listFor(visitor("a colleague"))).isEmpty();
+        assertThat(listFor(RestClient.create("http://localhost:" + port))).isEmpty();
+        var shared = readJson(visitor("a colleague").get().uri("/api/runs/" + id).retrieve().body(String.class));
+        assertThat(shared.path("mine").asBoolean()).isFalse();
+    }
+
+    // ---------- what a hostile page can put in a report ----------
+
+    @Test
+    void failsARunWhoseReportCannotBeStoredAndCarriesOn() {
+        var poisoned = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        var next = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+
+        publishWorkerResult(poisoned, "completed", readJson("{\"label\": \"a\\u0000b\"}"), null);
+        publishWorkerResult(next, "completed", reportJson(208.0), null);
+
+        await().atMost(Duration.ofSeconds(15))
+                .until(() -> "COMPLETED".equals(getRun(next).path("status").asString()));
+        assertThat(getRun(poisoned).path("status").asString()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void doesNotHoldMoreThanAFewStreamsOpenForOneRun() throws Exception {
+        var runId = UUID.fromString(postRun(Map.of("scenario", "slow-menu")).path("id").asString());
+        var open = new java.util.ArrayList<EventStream>();
+        try {
+            for (int index = 0; index < 20; index++) open.add(openEventStream(runId));
+            var refused = client.get().uri("/api/runs/" + runId + "/events")
+                    .retrieve().onStatus(status -> true, (req, res) -> {})
+                    .toBodilessEntity();
+            assertThat(refused.getStatusCode().value()).isEqualTo(503);
+        } finally {
+            for (var stream : open) stream.close();
+        }
     }
 
     // ---------- listing and catalog ----------
@@ -490,6 +545,17 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     // ---------- helpers ----------
+
+    private RestClient visitor(String cookie) {
+        return RestClient.builder()
+                .baseUrl("http://localhost:" + port)
+                .defaultCookie("visitor", cookie.replace(' ', '-'))
+                .build();
+    }
+
+    private JsonNode listFor(RestClient visitor) {
+        return readJson(visitor.get().uri("/api/runs").retrieve().body(String.class));
+    }
 
     private JsonNode postRun(Map<String, Object> body) {
         return readJson(client.post().uri("/api/runs")

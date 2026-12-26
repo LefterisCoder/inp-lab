@@ -3,10 +3,8 @@ package dev.inplab.api.runs;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -20,12 +18,12 @@ public class RunRepository {
         this.jdbc = jdbc;
     }
 
-    public void insert(Run run, String clientKey) {
+    public void insert(Run run, String clientKey, String ownerKey) {
         jdbc.sql("""
                 INSERT INTO runs
-                    (id, scenario, url, selector, throttling, repeats, status, created_at, client_key)
+                    (id, scenario, url, selector, throttling, repeats, status, created_at, client_key, owner_key)
                 VALUES
-                    (:id, :scenario, :url, :selector, :throttling, :repeats, :status, :createdAt, :clientKey)
+                    (:id, :scenario, :url, :selector, :throttling, :repeats, :status, :createdAt, :clientKey, :ownerKey)
                 """)
                 .param("id", run.id())
                 .param("scenario", run.scenario())
@@ -36,6 +34,7 @@ public class RunRepository {
                 .param("status", run.status().name())
                 .param("createdAt", java.sql.Timestamp.from(run.createdAt()))
                 .param("clientKey", clientKey)
+                .param("ownerKey", ownerKey)
                 .update();
     }
 
@@ -46,8 +45,9 @@ public class RunRepository {
                 .optional();
     }
 
-    public List<Run> findRecent(int limit) {
-        return jdbc.sql("SELECT * FROM runs ORDER BY created_at DESC LIMIT :limit")
+    public List<Run> findRecent(int limit, String ownerKey) {
+        return jdbc.sql("SELECT * FROM runs WHERE owner_key = :ownerKey ORDER BY created_at DESC LIMIT :limit")
+                .param("ownerKey", ownerKey)
                 .param("limit", limit)
                 .query(RunRepository::mapRun)
                 .list();
@@ -89,28 +89,25 @@ public class RunRepository {
                 .update() == 1;
     }
 
-    /** Only the caller who asked for a run may stop it, and only while there is something to stop. */
-    public boolean markStopped(UUID id, String clientKey) {
+    /** Only the visitor who asked for a run may stop it, and only while there is something to stop. */
+    public boolean markStopped(UUID id, String ownerKey) {
         return jdbc.sql("""
                 UPDATE runs
                 SET status = 'STOPPED', finished_at = now()
-                WHERE id = :id AND client_key = :clientKey AND status IN ('QUEUED', 'RUNNING')
+                WHERE id = :id AND owner_key = :ownerKey AND status IN ('QUEUED', 'RUNNING')
                 """)
                 .param("id", id)
-                .param("clientKey", clientKey)
+                .param("ownerKey", ownerKey)
                 .update() == 1;
     }
 
-    /** Which of these runs this caller asked for. */
-    public Set<UUID> ownedBy(String clientKey, Collection<UUID> ids) {
-        if (ids.isEmpty()) {
-            return Set.of();
-        }
-        return jdbc.sql("SELECT id FROM runs WHERE client_key = :clientKey AND id IN (:ids)")
-                .param("clientKey", clientKey)
-                .param("ids", ids)
-                .query(UUID.class)
-                .set();
+    /** Whether this visitor asked for it. */
+    public boolean isOwnedBy(UUID id, String ownerKey) {
+        return jdbc.sql("SELECT count(*) FROM runs WHERE id = :id AND owner_key = :ownerKey")
+                .param("id", id)
+                .param("ownerKey", ownerKey)
+                .query(Integer.class)
+                .single() == 1;
     }
 
     /** Fails runs that were accepted but never reported back, so nothing hangs forever. */

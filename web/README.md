@@ -22,7 +22,7 @@ docker compose up -d db rabbitmq api worker
 cd web && npm start        # http://localhost:4200
 ```
 
-`proxy.conf.json` sends `/api` and `/actuator` to `localhost:8080`, so the browser sees a
+`proxy.conf.json` sends `/api` to `localhost:8080`, so the browser sees a
 single origin and the API needs no CORS configuration at all.
 
 ```sh
@@ -38,7 +38,7 @@ npm run e2e     # Playwright journey tests; needs the full stack running
 | `/` | Client | The form: a bundled scenario, or any public URL plus the element to tap. Scenarios come from `/api/scenarios`, so the allow-list is never duplicated here. |
 | `/inp` | **Build** | What INP is, for visitors. Dated facts with sources; Google plans to change how single-page apps are scored in May 2027. |
 | `/runs/:id` | **Server** | The report, plus live status while the run is still going. |
-| `/runs` | Server | Recent runs with their medians. |
+| `/runs` | Client | The visitor's own runs with their medians. Which those are, only their browser's cookie says. |
 
 Report pages render on the server so a shared link shows the measurement immediately,
 before any JavaScript runs. The end-to-end suite asserts exactly that, by loading a report

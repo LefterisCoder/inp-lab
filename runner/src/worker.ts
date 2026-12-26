@@ -6,7 +6,7 @@ import {
 } from 'amqplib';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describeError, runJobSchema, stopRunSchema, type RunEvent, type RunJob } from './messages.ts';
+import { describeError, encodeEvent, runJobSchema, stopRunSchema, type RunEvent, type RunJob } from './messages.ts';
 import { measureScenario } from './measure.ts';
 import { buildReport } from './report.ts';
 import { findScenario } from './scenarios.ts';
@@ -68,6 +68,14 @@ export async function startWorker(): Promise<void> {
     });
     consumerTag = consumer.consumerTag;
     log('waiting for jobs', { queue: config.runsQueue, consumerTag });
+
+    // The broker can close a channel and keep the connection, which recovery does not notice.
+    jobs.once('error', () => {
+      setup(connection).catch((error: unknown) => {
+        log('could not open a new channel', { error: describeError(error) });
+        process.exit(1);
+      });
+    });
   };
 
   // Recovery handles a broker that is slower to start than this worker, or restarts under it.
@@ -185,6 +193,11 @@ async function handleMessage(
     return;
   }
 
+  if (message.fields.redelivered) {
+    retryOnce(channel, message, job.runId);
+    return;
+  }
+
   const abort = new AbortController();
   current = { runId: job.runId, abort };
   // Told before the browser launches, so the UI can show "running" during the slow part.
@@ -206,6 +219,29 @@ async function handleMessage(
     }
   } finally {
     current = null;
+  }
+  channel.ack(message);
+}
+
+/**
+ * The worker that had this job is gone. That is usually a restart, but it may be the page that
+ * brought it down, and then it would bring down every worker it is handed to. So the job goes
+ * back once, marked, and the next time it is given up on.
+ */
+function retryOnce(channel: Channel, message: ConsumeMessage, runId: string): void {
+  if (message.properties.headers?.['retried']) {
+    log('gave up on a run that keeps losing its worker', { runId });
+    publish(channel, config.finishedRoutingKey, {
+      runId,
+      status: 'failed',
+      error: 'The test was interrupted twice, so we gave up on it.',
+    });
+  } else {
+    channel.sendToQueue(config.runsQueue, message.content, {
+      contentType: 'application/json',
+      persistent: true,
+      headers: { retried: true },
+    });
   }
   channel.ack(message);
 }
@@ -293,7 +329,7 @@ function publish(channel: Channel, routingKey: string, event: RunEvent): void {
   channel.publish(
     config.exchange,
     routingKey,
-    Buffer.from(JSON.stringify(event), 'utf8'),
+    encodeEvent(event),
     { contentType: 'application/json', persistent: true },
   );
 }

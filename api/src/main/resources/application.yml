@@ -12,6 +12,15 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:inplab}
     password: ${RABBITMQ_PASSWORD:inplab-local-dev}
+    listener:
+      simple:
+        # Enough to sit out a database restart. A message that still fails is dropped, because
+        # handing it back would have it fail again at once, for ever.
+        retry:
+          enabled: true
+          max-retries: 5
+          initial-interval: 1s
+          multiplier: 2
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -32,6 +41,8 @@ management:
       show-details: never
 
 inplab:
+  # The hosts the web server answers to; naming a public one makes real passwords mandatory.
+  allowed-hosts: ${ALLOWED_HOSTS:localhost,127.0.0.1}
   queue:
     exchange: inp-lab
     runs: inp-lab.runs

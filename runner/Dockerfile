@@ -10,7 +10,8 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# npm goes once it has done its work: the libraries it brings along are only a liability.
+RUN npm ci --omit=dev && npm cache clean --force && rm -rf "$(npm root -g)/npm"
 
 COPY tsconfig.json ./
 COPY src ./src

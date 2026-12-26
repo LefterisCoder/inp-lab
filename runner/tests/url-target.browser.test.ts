@@ -36,7 +36,7 @@ afterAll(async () => {
 });
 
 describe('measuring a URL target', () => {
-  it('measures a page reached by hostname, with the address pinned', async () => {
+  it('measures a page reached by hostname, at the address that was checked', async () => {
     const validated = await pretendPublic('/slow-menu/');
     const outcome = await measureScenario({
       target: urlTarget(validated, '#menu-toggle'),
@@ -47,8 +47,8 @@ describe('measuring a URL target', () => {
     });
 
     expect(outcome.runs).toHaveLength(2);
-    // Chromium only reached the page because the pinned rule mapped the hostname to the
-    // validated address; without the pin "target.test" does not exist.
+    // Chromium only reached the page because its proxy connects this host to the validated
+    // address; without that "target.test" does not exist.
     expect(median(outcome.runs.map((run) => run.latencyMs ?? 16))).toBeGreaterThan(70);
 
     const blamed = outcome.runs.flatMap((run) => run.scripts).find((s) => s.functionName === 'openMenu');

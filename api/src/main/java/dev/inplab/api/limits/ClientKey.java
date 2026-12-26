@@ -1,6 +1,8 @@
 package dev.inplab.api.limits;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -42,7 +44,23 @@ public class ClientKey {
     }
 
     public String of(HttpServletRequest request) {
-        return hash(addressOf(request));
+        return hash(networkOf(addressOf(request)));
+    }
+
+    /**
+     * An IPv6 customer is given a whole /64 and can use a new address out of it every time, so
+     * all of it counts as one caller.
+     */
+    static String networkOf(String address) {
+        if (address.indexOf(':') < 0) {
+            return address;
+        }
+        try {
+            var bytes = InetAddress.getByName(address).getAddress();
+            return bytes.length == 4 ? address : HexFormat.of().formatHex(bytes, 0, 8);
+        } catch (UnknownHostException e) {
+            return address;
+        }
     }
 
     /** Visible for tests, which have no servlet request to hand. */

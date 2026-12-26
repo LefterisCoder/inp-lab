@@ -22,6 +22,10 @@ public record CidrRange(byte[] network, int prefixBits) {
     }
 
     public boolean contains(String candidate) {
+        // It may come from a header, and anything but an address would be looked up as a name.
+        if (!candidate.matches("[0-9.]+") && candidate.indexOf(':') < 0) {
+            return false;
+        }
         byte[] bytes;
         try {
             bytes = InetAddress.getByName(candidate).getAddress();

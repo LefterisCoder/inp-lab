@@ -7,8 +7,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
@@ -29,6 +31,9 @@ public class RunEventStreams {
     /** Generous: a queued run may wait a while before a worker frees up. */
     private static final long STREAM_TIMEOUT_MS = 15 * 60 * 1000L;
 
+    /** A test is watched by one or two people. Whoever comes after these still gets the answer by asking. */
+    private static final int MAX_WATCHERS = 20;
+
     private final Map<UUID, Set<SseEmitter>> streams = new ConcurrentHashMap<>();
 
     /**
@@ -36,6 +41,9 @@ public class RunEventStreams {
      * after the run already finished still gets an answer rather than an idle socket.
      */
     public SseEmitter open(UUID runId, RunResponse snapshot) {
+        if (streams.getOrDefault(runId, Set.of()).size() >= MAX_WATCHERS) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "too many are watching this run");
+        }
         var emitter = new SseEmitter(STREAM_TIMEOUT_MS);
 
         if (!send(emitter, snapshot)) {

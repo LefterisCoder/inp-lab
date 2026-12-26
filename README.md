@@ -118,9 +118,10 @@ the database. See [`api/README.md`](api/README.md) for the delivery guarantees,
   workers there are; `compose.yaml` says what more of them does to the numbers.
 - **A user-supplied URL is resolved and checked before it is loaded**, and refused if any
   address is loopback, private, link-local, carrier-grade NAT, multicast or reserved. The
-  validated address is pinned into Chromium's resolver, so a name cannot resolve public at
-  the check and private at the connection. A redirect onto another host is refused, because
-  that address was never checked. The browser also runs on a network with no route to the
+  browser's only way out is a proxy inside the worker (`runner/src/egress.ts`) that applies the
+  same check to every connection, whatever made it: a script, a frame, a redirect, or the page
+  moving itself. The check and the connection share one lookup, so a name cannot be public for
+  the one and private for the other. The browser also runs on a network with no route to the
   database, API or UI, so page scripts cannot reach them even by name.
 - **Every run is rate limited**: a queue-depth cap, a daily allowance and a burst ceiling
   per caller, checked inside the insert's transaction behind an advisory lock. Callers are

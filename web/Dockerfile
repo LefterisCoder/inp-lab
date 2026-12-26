@@ -15,7 +15,10 @@ WORKDIR /app
 # image needs no node_modules at all.
 COPY --from=build /build/dist/web ./
 
-ENV PORT=4000
+# npm brings libraries of its own that nothing here runs.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn*
+
+ENV NODE_ENV=production PORT=4000
 # The node image already ships an unprivileged "node" user.
 USER node
 

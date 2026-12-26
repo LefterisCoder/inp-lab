@@ -9,9 +9,8 @@ import { BlockList, isIP } from 'node:net';
  * accepts — `http://2130706433/` and `http://127.1/` both become `127.0.0.1` — so the
  * parser here and Chromium's agree on what the host is, with no gap to exploit.
  *
- * The validated address is then pinned into Chromium's resolver, which is what defeats DNS
- * rebinding: a name that resolves public now and private at connect time never gets a
- * second resolution.
+ * The browser then connects through egress.ts, which uses the validated address for this
+ * host and checks every other one the page asks for.
  */
 
 /** Ranges that must never be reachable from a user-supplied URL. */
@@ -34,13 +33,18 @@ const BLOCKED_IPV4: ReadonlyArray<readonly [string, number, string]> = [
 ];
 
 const BLOCKED_IPV6: ReadonlyArray<readonly [string, number, string]> = [
-  ['::', 128, 'unspecified'],
   ['::1', 128, 'loopback'],
+  // These carry an IPv4 address inside, which could be a private one.
+  ['::', 96, 'unspecified or IPv4-compatible'],
   ['64:ff9b::', 96, 'NAT64'],
+  ['64:ff9b:1::', 48, 'NAT64'],
+  ['2001::', 32, 'Teredo'],
+  ['2002::', 16, '6to4'],
   ['100::', 64, 'discard-only'],
   ['2001:db8::', 32, 'documentation'],
   ['fc00::', 7, 'unique local'],
   ['fe80::', 10, 'link-local'],
+  ['fec0::', 10, 'site-local'],
   ['ff00::', 8, 'multicast'],
 ];
 
@@ -210,27 +214,4 @@ async function resolveHost(hostname: string, resolver?: Resolver): Promise<Resol
   } catch {
     return refuse(`${hostname} could not be resolved.`);
   }
-}
-
-/**
- * How much of Chromium's name resolution to lock down.
- *
- * - `pin-target-only` pins the validated host to its validated address, so the main
- *   document cannot be rebound to another address mid-flight, while leaving other names
- *   resolvable. Real pages need this: a site whose framework comes from a CDN would
- *   otherwise load without the very handler we are trying to measure, and the report
- *   would look fine while being wrong.
- * - `isolate` additionally makes every other name unresolvable. Safest, but only suitable
- *   for self-contained pages such as the bundled fixtures.
- *
- * With `pin-target-only`, keeping the browser away from internal services is the network's
- * job, not DNS's: the worker runs on a Compose network with no route to the database, the
- * API or the web service.
- */
-export type ResolverMode = 'pin-target-only' | 'isolate';
-
-export function resolverRulesFor(target: AllowedTarget, mode: ResolverMode): string {
-  const mapped = target.address.includes(':') ? `[${target.address}]` : target.address;
-  const pin = `MAP ${target.hostname} ${mapped}:${target.port}`;
-  return mode === 'isolate' ? `${pin},MAP * ~NOTFOUND` : pin;
 }

@@ -32,7 +32,7 @@ mvn verify   # integration tests against real Postgres and RabbitMQ via Testcont
 |---|---|---|
 | `POST` | `/api/runs` | Queue a run. Either `{"scenario": "..."}` or `{"url": "...", "selector": "..."}`, plus optional `throttling` and `repeats`. |
 | `GET` | `/api/runs/{id}` | One run, with the full report once it has completed. |
-| `GET` | `/api/runs?limit=20` | Recent runs with their median, without the report bodies. |
+| `GET` | `/api/runs?limit=20` | The visitor's own recent runs with their median, without the report bodies. |
 | `GET` | `/api/scenarios` | What the UI may offer: scenarios, throttling profiles and defaults. |
 | `GET` | `/actuator/health` | Liveness and readiness. |
 
@@ -57,7 +57,7 @@ A URL is resolved here and refused if any address is private, loopback, link-loc
 carrier-grade NAT, multicast or reserved, so a bad address costs a 400 rather than a
 worker. `UrlGuard` is a deliberate duplicate of the runner's guard: the worker checks
 again, because it is the worker that actually opens the browser, and it is the address
-validated there that gets pinned into Chromium's resolver.
+validated there that the browser is connected to.
 
 ## Limits
 
@@ -80,7 +80,7 @@ count and both be let through. A request refused for any other reason — a bad 
 unknown scenario — never reaches the database and so never spends the allowance.
 
 `compose.yaml` raises all three for development and the end-to-end suite, which queue many
-runs in a row. **A deployment should leave them unset** and keep the values above.
+runs in a row. **A deployment has to set them back** to the values above.
 
 ### Who a caller is
 
@@ -89,9 +89,21 @@ and a test asserts that. `X-Forwarded-For` is only believed when the direct peer
 `inplab.limits.trusted-proxies`, and the walk starts from the rightmost hop: anything
 further left was supplied by the caller. Trusting the header unconditionally would hand
 everyone an unlimited supply of identities and make the limits decorative — the Compose
-stack therefore pins the edge network to a fixed subnet and names only that.
+stack therefore gives the web server a fixed address and names only that. An IPv6 caller
+counts by /64, the block one customer is given.
 
-Set `CLIENT_KEY_SECRET` on deployment.
+An address says who to count, not whose a run is: an office or a mobile network shares one.
+So a visitor's first run sets a random `visitor` cookie, out of reach of scripts, and its hash
+is stored as `owner_key`. Only its owner sees a run in the list or can stop it; anyone who has
+the link can open it.
+
+### Before going public
+
+Set `ALLOWED_HOSTS` to the domain. The API then refuses to start until `POSTGRES_PASSWORD`,
+`RABBITMQ_PASSWORD` and `CLIENT_KEY_SECRET` are all set, and marks the cookie `Secure`, so the
+site has to be served over https. It refuses the development limits of `compose.yaml` as well:
+set `LIMIT_RUNS_PER_DAY=10`, `LIMIT_RUNS_PER_MINUTE=3` and `LIMIT_MAX_QUEUE_DEPTH=20`. See
+`.env.example` for `TRUSTED_PROXIES`.
 
 ## How a run flows
 
@@ -112,9 +124,11 @@ AMQP practice and means neither has to start first.
 - **Results are idempotent.** Terminal updates are guarded on a non-terminal status
   (`WHERE status IN ('QUEUED','RUNNING')`), so a redelivered result changes nothing.
 - **Jobs that keep failing are dead-lettered** to `inp-lab.runs.dlq` rather than
-  redelivered forever.
+  redelivered forever. A job that loses its worker goes back once and is then failed, so a page
+  that crashes the browser's host cannot do it in a circle.
+- **A worker's message that cannot be processed** is tried for half a minute and dropped.
 - **Runs that never report back are failed** by a sweep after `inplab.run-timeout`
-  (10 minutes), so a worker that dies mid-measurement cannot leave a run queued forever.
+  (20 minutes), so a worker that dies mid-measurement cannot leave a run queued forever.
 
 ## Schema
 

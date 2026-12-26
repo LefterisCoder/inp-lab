@@ -15,6 +15,4 @@ public record RunSummary(
         RunStatus status,
         @Nullable Double medianLatencyMs,
         Instant createdAt,
-        @Nullable Instant finishedAt,
-        /** True for the caller who asked for it, who may also stop it. */
-        boolean mine) {}
+        @Nullable Instant finishedAt) {}

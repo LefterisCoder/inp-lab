@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
  * Refuses a URL the API should never hand to a worker.
  *
  * <p>This mirrors the runner's own guard rather than replacing it. The worker checks
- * again and pins the address it validated into Chromium's resolver, which is what
- * actually defeats DNS rebinding; checking here as well means an obviously bad URL is
+ * again and connects the browser only through a proxy that checks every address, which is
+ * what actually defeats DNS rebinding; checking here as well means an obviously bad URL is
  * rejected immediately, with a reason, instead of occupying a worker to find out.
  */
 @Component
@@ -124,13 +124,26 @@ public class UrlGuard {
 
     private static @Nullable String describeIpv6(byte[] b) {
         int first = b[0] & 0xff;
+        int second = b[1] & 0xff;
+        // These carry an IPv4 address inside, which could be a private one.
+        if (first == 0 && allZero(b, 1, 12)) return "IPv4-compatible";
+        if (first == 0 && second == 0x64 && (b[2] & 0xff) == 0xff && (b[3] & 0xff) == 0x9b) return "NAT64";
+        if (first == 0x20 && second == 0x01 && b[2] == 0 && b[3] == 0) return "Teredo";
+        if (first == 0x20 && second == 0x02) return "6to4";
         // fc00::/7, which Java does not report as site-local.
         if ((first & 0xfe) == 0xfc) return "unique local";
         // 2001:db8::/32
-        if (first == 0x20 && (b[1] & 0xff) == 0x01 && (b[2] & 0xff) == 0x0d && (b[3] & 0xff) == 0xb8) {
+        if (first == 0x20 && second == 0x01 && (b[2] & 0xff) == 0x0d && (b[3] & 0xff) == 0xb8) {
             return "documentation";
         }
         return null;
+    }
+
+    private static boolean allZero(byte[] bytes, int from, int to) {
+        for (int index = from; index < to; index++) {
+            if (bytes[index] != 0) return false;
+        }
+        return true;
     }
 
     private static boolean isIpLiteral(String hostname) {

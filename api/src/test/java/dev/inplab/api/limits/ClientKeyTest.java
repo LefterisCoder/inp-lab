@@ -75,4 +75,18 @@ class ClientKeyTest {
         var two = new ClientKey(new LimitProperties(10, 3, 20, "salt-two", List.of()));
         assertThat(one.hash("198.51.100.7")).isNotEqualTo(two.hash("198.51.100.7"));
     }
+
+    @Test
+    void countsAWholeIpv6NetworkAsOneCaller() {
+        var key = withProxies();
+        var first = key.of(request("2001:db8:1:2::1", null));
+        assertThat(key.of(request("2001:db8:1:2:ffff::9", null))).isEqualTo(first);
+        assertThat(key.of(request("2001:db8:1:3::1", null))).isNotEqualTo(first);
+    }
+
+    @Test
+    void doesNotLookUpANameSomebodyPutInTheHeader() {
+        assertThat(CidrRange.parse("127.0.0.0/8").contains("localhost")).isFalse();
+        assertThat(CidrRange.parse("127.0.0.0/8").contains("127.0.0.1")).isTrue();
+    }
 }

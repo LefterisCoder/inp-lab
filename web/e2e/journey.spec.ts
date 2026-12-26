@@ -1,3 +1,4 @@
+import { get, type IncomingMessage } from 'node:http';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { PROFILES, throttlingLabel } from '../src/app/api/throttling-labels';
 
@@ -93,8 +94,8 @@ test('renders a finished report on the server, without JavaScript', async ({ bro
   await context.close();
 });
 
-test('lists recent runs and links to their reports', async ({ page, request }) => {
-  const id = await completedRun(request);
+test('lists recent runs and links to their reports', async ({ page }) => {
+  const id = await completedRun(page.request);
 
   await page.goto('/runs');
   await expect(page.getByRole('heading', { name: 'Recent runs' })).toBeVisible();
@@ -257,7 +258,9 @@ test('leads back to the running test from any page, and says when it is done', a
   await expect(bar).toBeHidden();
 });
 
-test('stops a running test and moves on to the next one', async ({ page, request }) => {
+test('stops a running test and moves on to the next one', async ({ page }) => {
+  // The page's own cookies, so that these are its visitor's tests.
+  const { request } = page;
   const queue = async (repeats: number) => {
     const created = await request.post('/api/runs', { data: { scenario: 'fast-menu', repeats } });
     return ((await created.json()) as { id: string }).id;
@@ -285,4 +288,54 @@ test('stops a running test and moves on to the next one', async ({ page, request
 
   await rowOf(longs[0]!).getByRole('link').click();
   await expect(page.getByText('This test was stopped before it finished')).toBeVisible();
+});
+
+test('shows visitors only their own tests, and a test to anyone with its link', async ({ page, browser }) => {
+  const id = await completedRun(page.request);
+  await page.goto('/runs');
+  await expect(page.locator(`a[href="/runs/${id}"]`)).toBeVisible();
+
+  const someoneElse = await (await browser.newContext()).newPage();
+  await someoneElse.goto('/runs');
+  await expect(someoneElse.getByText('Nothing tested yet')).toBeVisible();
+  await someoneElse.goto(`/runs/${id}`);
+  await expect(someoneElse.getByRole('heading', { name: VERDICT })).toBeVisible();
+  await someoneElse.context().close();
+});
+
+test('fetches nothing but the API, whatever address a request carries', async ({ baseURL }) => {
+  const { hostname, port } = new URL(baseURL!);
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    get({ hostname, port, path: 'http://elsewhere.invalid/api/scenarios' }, resolve).on('error', reject);
+  });
+  response.resume();
+  expect(response.statusCode).toBe(200);
+});
+
+test('refuses a request far larger than any form', async ({ request }) => {
+  const response = await request.post('/api/runs', { data: { scenario: 'x'.repeat(20_000) } });
+  expect(response.status()).toBe(413);
+  expect(await response.text()).not.toContain('node_modules');
+});
+
+test('runs its own scripts under a policy that allows no others', async ({ page }) => {
+  const id = await completedRun(page.request);
+  const refused: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy/.test(message.text())) refused.push(message.text());
+  });
+  for (const path of ['/', '/inp', '/runs', `/runs/${id}`]) {
+    const response = await page.goto(path);
+    expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  }
+  expect(refused).toEqual([]);
+
+  const ran = await page.evaluate(() => {
+    const script = document.createElement('script');
+    script.textContent = 'window.injected = true';
+    document.body.append(script);
+    return 'injected' in window;
+  });
+  expect(ran).toBe(false);
 });

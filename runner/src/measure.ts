@@ -9,6 +9,7 @@ import {
   type Candidate,
 } from './discover.ts';
 import { calibratedRate, hostSpeed } from './host-speed.ts';
+import { startEgress } from './egress.ts';
 import { hideConsentDialogs, isReachable } from './obstacles.ts';
 import {
   isScan,
@@ -20,7 +21,6 @@ import {
 } from './targets.ts';
 import { kbpsToBytesPerSecond, type ThrottlingProfile } from './throttling.ts';
 import type { Collected, ElementResult, RunResult } from './types.ts';
-import { resolverRulesFor, type ResolverMode } from './url-guard.ts';
 
 const NAVIGATION_TIMEOUT_MS = 30_000;
 const INTERACTION_TIMEOUT_MS = 15_000;
@@ -38,11 +38,16 @@ const MAX_RELOAD_RETRIES = 2;
 // Each route costs a page load to search and one more per element, so a few of each.
 const MAX_ROUTES = 3;
 const MAX_CANDIDATES_PER_ROUTE = 3;
-/// How many of the slowest get a second tap before one of them is believed.
+// How many of the slowest get a second tap before one of them is believed.
 const MAX_SECOND_TAPS = 3;
 // On a slow phone that adds up, and others are waiting for the worker: past this, what has
 // been tried so far has to do. The page itself is always tried in full.
 const ROUTE_BUDGET_MS = 8 * 60_000;
+// A page can keep its thread busy for ever, and asking it anything then never returns. The
+// longest honest silence is a slow phone's load of a route, at under three minutes.
+const STUCK_AFTER_MS = 4 * 60_000;
+// Just before the API gives a run up, so the worker never goes on with one nobody waits for.
+const GIVE_UP_AFTER_MS = 19 * 60_000;
 
 export interface MeasureOptions {
   readonly target: Target;
@@ -61,8 +66,8 @@ export interface MeasureOptions {
   readonly onProgress?: (progress: MeasureProgress) => void;
   /** Aborting closes the browser, whatever the run is in the middle of. */
   readonly signal?: AbortSignal;
-  /** How tightly to lock down name resolution. Defaults to pinning the target only. */
-  readonly resolverMode?: ResolverMode;
+  /** How long a page may keep silent before the run is given up on. */
+  readonly stuckAfterMs?: number;
 }
 
 /** The options once this host's speed is known. */
@@ -136,15 +141,39 @@ export const LAUNCH_OPTIONS = {
 } as const;
 
 export async function measureScenario(options: MeasureOptions): Promise<MeasureOutcome> {
-  const browser = await chromium.launch({ ...LAUNCH_OPTIONS, args: launchArgs(options) });
+  // The bundled pages are our own and served from loopback, so they need no way out.
+  const egress = options.target.kind === 'url' ? await startEgress(options.target.validated) : null;
+  const browser = await chromium
+    .launch({ ...LAUNCH_OPTIONS, ...(egress && throughProxy(egress.url)) })
+    .catch((error: unknown) => {
+      egress?.close();
+      throw error;
+    });
   const stop = () => void browser.close();
   options.signal?.addEventListener('abort', stop, { once: true });
+
+  const limit = new AbortController();
+  limit.signal.addEventListener('abort', stop, { once: true });
+  const giveUp = (why: string) => limit.abort(new Error(why));
+  const stuck = setTimeout(
+    giveUp,
+    options.stuckAfterMs ?? STUCK_AFTER_MS,
+    'The page stopped responding, so we gave up on it.',
+  );
+  const tooLong = setTimeout(giveUp, GIVE_UP_AFTER_MS, 'The test took too long, so it was given up on.');
   try {
     // It may have been aborted while the browser was still starting.
     options.signal?.throwIfAborted();
     const speed = await hostSpeed(browser);
     const cpuRate = calibratedRate(options.throttling.cpuRate, speed);
-    const calibrated = { ...options, cpuRate };
+    const calibrated: CalibratedOptions = {
+      ...options,
+      cpuRate,
+      onProgress: (progress) => {
+        stuck.refresh();
+        options.onProgress?.(progress);
+      },
+    };
     const shared = { cpuRate, hostSpeed: speed, chromiumVersion: browser.version() };
     if (isScan(options.target)) {
       return { ...(await scanThenMeasure(browser, calibrated)), ...shared };
@@ -153,9 +182,15 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
     if (selector === null) throw new Error('no element to interact with');
     const subject = { selector, name: 'the element', entry: null };
     return { ...(await measurePasses(browser, calibrated, subject, 'Loading the page.')), ...shared };
+  } catch (error) {
+    // Closing the browser fails whatever was going on; what matters is why it was closed.
+    throw limit.signal.aborted ? limit.signal.reason : error;
   } finally {
+    clearTimeout(stuck);
+    clearTimeout(tooLong);
     options.signal?.removeEventListener('abort', stop);
     await browser.close();
+    egress?.close();
   }
 }
 
@@ -622,12 +657,16 @@ async function openPage(context: BrowserContext, options: CalibratedOptions): Pr
   const isBlocked = watchScripts(page, new URL(href).origin);
   const timeout = NAVIGATION_TIMEOUT_MS * patience(throttling);
   const response = await page.goto(href, { waitUntil: 'load', timeout }).catch((error: unknown) => {
+    const reason = /net::ERR_\w+/.exec(String(error))?.[0];
+    if (reason) throw new Error(`The page could not be opened (${reason}).`);
     if (!(error instanceof errors.TimeoutError)) throw error;
     throw new Error(`The page did not finish loading within ${Math.round(timeout / 1000)} seconds.`);
   });
   assertLandedWhereExpected(target, page.url(), response?.status());
   if (isBlocked()) throw new BlockedError();
   await page.waitForTimeout(targetSettleMs(target) * patience(throttling));
+  // It may have moved itself somewhere else in the meantime.
+  assertLandedWhereExpected(target, page.url(), undefined);
   return page;
 }
 
@@ -842,20 +881,17 @@ function emptyCollection(): Collected {
   return { events: [], frames: [], shifts: [], interactionMark: null, frameObserverUnsupported: false };
 }
 
-/**
- * A URL target is pinned to one validated address, so the page can never be rebound to
- * somewhere else between the check and the connection.
- */
-function launchArgs(options: MeasureOptions): string[] {
-  if (options.target.kind !== 'url') return [];
-  return [
-    `--host-resolver-rules=${resolverRulesFor(options.target.validated, options.resolverMode ?? 'pin-target-only')}`,
-  ];
+/** Everything through the proxy: loopback is normally excused, and WebRTC goes around it. */
+function throughProxy(server: string) {
+  return {
+    proxy: { server, bypass: '<-loopback>' },
+    args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+  };
 }
 
 /**
  * Redirects are followed by the browser, so the address actually reached is re-checked
- * here: a hop onto a different host means the pin no longer describes where we ended up.
+ * here: on a different host, the result would be about a page nobody asked for.
  */
 export function assertLandedWhereExpected(target: Target, finalUrl: string, status: number | undefined): void {
   if (status !== undefined && status >= 400) {
@@ -867,7 +903,7 @@ export function assertLandedWhereExpected(target: Target, finalUrl: string, stat
   const landed = new URL(finalUrl).hostname;
   if (landed !== expected) {
     throw new Error(
-      `That URL redirected from ${expected} to ${landed}. Measure ${landed} directly so its address can be checked too.`,
+      `That URL redirected from ${expected} to ${landed}. Measure ${landed} directly instead.`,
     );
   }
 }

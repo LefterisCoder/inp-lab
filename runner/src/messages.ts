@@ -66,3 +66,25 @@ export function describeError(error: unknown): string {
   }
   return String(error).slice(0, 500);
 }
+
+/** Longer than any address the API accepts; a page has no honest use for more. */
+const MAX_TEXT = 4_000;
+const MAX_LIST = 200;
+/** The broker closes the channel over a message of 16 MB. */
+const MAX_BYTES = 8_000_000;
+
+/**
+ * An event as it goes on the wire. Names, addresses and even the timings come from a page that
+ * may be hostile, so their size is capped here, and so is what the database cannot store.
+ */
+export function encodeEvent(event: RunEvent): Buffer {
+  const json = JSON.stringify(event, (_key, value: unknown) => {
+    if (Array.isArray(value)) return value.slice(0, MAX_LIST);
+    if (typeof value !== 'string') return value;
+    const text = value.replaceAll('\0', '');
+    return text.startsWith('data:image/') ? text : text.slice(0, MAX_TEXT);
+  });
+  const bytes = Buffer.from(json, 'utf8');
+  if (bytes.length <= MAX_BYTES) return bytes;
+  return encodeEvent({ runId: event.runId, status: 'failed', error: 'The result was too large to keep.' });
+}
