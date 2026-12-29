@@ -1,7 +1,6 @@
 :host {
   display: flex;
   flex-direction: column;
-  flex-grow: 1;
   gap: 32px;
 }
 
@@ -31,7 +30,6 @@
 }
 
 .guided {
-  flex-grow: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 304px;
   align-items: center;
@@ -47,7 +45,17 @@
 
 h1 {
   margin: 0;
+  font-size: var(--title);
+}
+
+/* The question is what the visitor came to answer, so it stays the largest thing here. */
+h2 {
+  margin: 0;
+  font-size: var(--display);
+  letter-spacing: -0.035em;
+  line-height: 1.06;
   outline: none;
+  text-wrap: balance;
 }
 
 p {

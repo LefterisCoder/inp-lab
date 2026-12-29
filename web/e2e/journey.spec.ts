@@ -339,3 +339,65 @@ test('runs its own scripts under a policy that allows no others', async ({ page 
   });
   expect(ran).toBe(false);
 });
+
+test('tells search engines what each page is, without JavaScript', async ({ request }) => {
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  const listed = [...sitemap.matchAll(/<loc>(.+?)<\/loc>/g)].map(([, address]) => address!);
+  expect(listed.map((address) => new URL(address).pathname)).toEqual(['/', '/inp', '/fix-inp']);
+  expect(await (await request.get('/robots.txt')).text()).toContain('/sitemap.xml');
+
+  for (const address of listed) {
+    const response = await request.get(new URL(address).pathname);
+    const html = await response.text();
+    expect(response.headers()['x-robots-tag']).toBeUndefined();
+    // A page that failed while it was built is a redirect, and has none of these.
+    expect(html).toContain(`<link rel="canonical" href="${address}">`);
+    expect(html).toMatch(/<meta name="description" content=".{50,}">/);
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html).not.toMatch(/site-origin\.invalid|CSP_NONCE|VISIT_COUNTER/);
+  }
+  expect(await (await request.get('/')).text()).toContain('Is your INP bad');
+});
+
+test('keeps reports out of search engines, and says when there is no such page', async ({ request }) => {
+  for (const path of ['/runs', '/runs/0b8f', '/api/scenarios']) {
+    expect((await request.get(path)).headers()['x-robots-tag']).toBe('noindex');
+  }
+  for (const path of ['/no-such-page', '/index.csr.html']) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(404);
+    expect(await response.text()).toContain('There is no such page');
+  }
+});
+
+test('keeps an address typed before the scripts have started', async ({ page }) => {
+  let start = () => {};
+  const held = new Promise<void>((resolve) => (start = resolve));
+  await page.route(/\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  await page.getByLabel('Page address').fill('https://www.wikipedia.org/');
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  start();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('heading', { name: 'What should we tap?' })).toBeFocused();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByLabel('Page address')).toHaveValue('https://www.wikipedia.org/');
+});
+
+test('counts a visit to a report without giving its address away', async ({ page }) => {
+  const id = await completedRun(page.request);
+  const counted: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/count?')) counted.push(request.url());
+  });
+  await page.goto('/inp');
+  const counter = await page.locator('meta[name=visit-counter]').getAttribute('content');
+  test.skip(!counter, 'the stack was started without VISIT_COUNTER');
+
+  await page.goto(`/runs/${id}`);
+  await expect.poll(() => counted.map((url) => new URL(url).searchParams.get('p'))).toEqual(['/inp', '/runs/:id']);
+  expect(counted.join()).not.toContain(id);
+});

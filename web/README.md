@@ -35,14 +35,36 @@ npm run e2e     # Playwright journey tests; needs the full stack running
 
 | Route | Render mode | What it does |
 |---|---|---|
-| `/` | Client | The form: a bundled scenario, or any public URL plus the element to tap. Scenarios come from `/api/scenarios`, so the allow-list is never duplicated here. |
+| `/` | **Build** | The form, and what the test does for those who do not know it yet: a bundled scenario, or any public URL plus the element to tap. Scenarios come from `/api/scenarios`, so the allow-list is never duplicated here. |
 | `/inp` | **Build** | What INP is, for visitors. Dated facts with sources; Google plans to change how single-page apps are scored in May 2027. |
+| `/fix-inp` | **Build** | How to fix a bad INP, step by step, with code. |
+| `/privacy` | **Build** | What is stored and sent. Change it together with whatever does that. |
 | `/runs/:id` | **Server** | The report, plus live status while the run is still going. |
 | `/runs` | Client | The visitor's own runs with their medians. Which those are, only their browser's cookie says. |
 
 Report pages render on the server so a shared link shows the measurement immediately,
 before any JavaScript runs. The end-to-end suite asserts exactly that, by loading a report
 with JavaScript disabled.
+
+Any other address gets a page that says so, with status 404.
+
+## Being found
+
+- **`PageHead`** sets title, description, preferred address and what a shared link shows, from each
+  route's `title` and `data`. A route marked `findable` is listed in `/sitemap.xml`.
+- **Pages are built before anyone knows the domain**, so they carry a marker that `server.ts`
+  replaces with `SITE_URL` in every response.
+- **Reports are never indexed.** `/runs` and `/api` answer with `X-Robots-Tag: noindex`.
+  `robots.txt` allows them on purpose: a crawler that may not ask never sees that header.
+- **The form works on first paint but its buttons wait for the scripts**, and an address typed
+  before that is kept.
+
+## Counting visits
+
+`VisitCounter` tells GoatCounter which kind of page was opened, such as `/runs/:id`, and when a
+test starts. It sends the documented values itself instead of running a script from elsewhere, so
+the content policy stays closed to other scripts. **It must never send an address or a run's id**:
+whoever has a report's address can open it. Without `VISIT_COUNTER` it sends nothing.
 
 ## Live status
 

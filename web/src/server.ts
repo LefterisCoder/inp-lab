@@ -9,6 +9,9 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { routes } from './app/app.routes';
+import type { PageData } from './app/head/page-head';
+import { SITE_ORIGIN_MARKER } from './app/head/site-origin';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -20,6 +23,39 @@ app.use((_req, res, next) => {
   // A run's address is what lets someone open it, so it is not told to the sites we link to.
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
+});
+
+/** Where the site lives, for the addresses that search engines and shared links need in full. */
+const siteOrigin = new URL(process.env['SITE_URL'] || 'http://localhost:4200').origin;
+
+/** Where visits are counted, such as https://mycode.goatcounter.com/count. Empty for nowhere. */
+const visitCounter = process.env['VISIT_COUNTER'] ? new URL(process.env['VISIT_COUNTER']) : undefined;
+if (visitCounter && visitCounter.protocol !== 'https:') {
+  throw new Error('VISIT_COUNTER has to start with https://');
+}
+
+/**
+ * Reports are about other people's sites and are gone after 30 days, so search engines are told
+ * to leave them out. robots.txt must not forbid them: a crawler that never asks never hears this.
+ */
+app.use(['/runs', '/api'], (_req, res, next) => {
+  res.setHeader('X-Robots-Tag', 'noindex');
+  next();
+});
+
+app.get('/robots.txt', (_req, res) => {
+  res.type('text/plain').send(`User-agent: *\nAllow: /\n\nSitemap: ${siteOrigin}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', (_req, res) => {
+  const pages = routes
+    .filter((route) => (route.data as PageData | undefined)?.findable)
+    .map((route) => `  <url><loc>${siteOrigin}/${route.path}</loc></url>`);
+  res
+    .type('application/xml')
+    .send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.join('\n')}\n</urlset>\n`,
+    );
 });
 
 /**
@@ -121,23 +157,31 @@ function requestHeaders(req: express.Request): Record<string, string> {
 /**
  * Serve static files from /browser
  */
-app.use(
-  express.static(browserDistFolder, {
-    maxAge: '1y',
-    index: false,
-    redirect: false,
-  }),
-);
+const files = express.static(browserDistFolder, {
+  maxAge: '1y',
+  index: false,
+  redirect: false,
+});
+app.use((req, res, next) => {
+  // The pages built ahead of time are in there too, still without their policy and addresses.
+  if (req.path.endsWith('.html')) next();
+  else files(req, res, next);
+});
 
 /**
- * Lets a page run its own scripts and nothing else. The few inline ones are marked with a
- * value nobody can guess, new for every response, in place of the marker in index.html.
+ * Finishes a page: fills in what is only known here, and sets its content policy. That lets it
+ * run its own scripts and nothing else, and talk only to this site and the visit counter. The
+ * few inline scripts are marked with a value nobody can guess, new for every response, in place
+ * of the marker in index.html.
  */
-async function withContentPolicy(page: Response): Promise<Response> {
+async function finished(page: Response): Promise<Response> {
   if (!page.headers.get('content-type')?.startsWith('text/html')) return page;
   const nonce = randomBytes(16).toString('base64');
   const headers = new Headers(page.headers);
   headers.delete('content-length');
+  // It is for the page as it was built. A copy kept because of it would outlive its nonce, and a
+  // change of the settings filled in below.
+  headers.delete('etag');
   headers.set(
     'Content-Security-Policy',
     [
@@ -146,13 +190,17 @@ async function withContentPolicy(page: Response): Promise<Response> {
       // Charts and dials are sized with style attributes, which cannot carry the value.
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
+      `connect-src 'self' ${visitCounter?.origin ?? ''}`.trim(),
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
       "frame-ancestors 'none'",
     ].join('; '),
   );
-  const html = (await page.text()).replaceAll('CSP_NONCE', nonce);
+  const html = (await page.text())
+    .replaceAll('CSP_NONCE', nonce)
+    .replaceAll(SITE_ORIGIN_MARKER, siteOrigin)
+    .replace('VISIT_COUNTER', () => visitCounter?.href ?? '');
   return new Response(html, { status: page.status, statusText: page.statusText, headers });
 }
 
@@ -163,7 +211,7 @@ app.use((req, res, next) => {
   angularApp
     .handle(req)
     .then(async (response) =>
-      response ? writeResponseToNodeResponse(await withContentPolicy(response), res) : next(),
+      response ? writeResponseToNodeResponse(await finished(response), res) : next(),
     )
     .catch(next);
 });

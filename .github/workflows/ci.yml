@@ -117,6 +117,8 @@ jobs:
     env:
       IMAGE_PREFIX: ghcr.io/lefteriscoder/inp-lab
       IMAGE_TAG: ${{ github.sha }}
+      # Leads nowhere. It is there so that the UI tests can look at what would be sent.
+      VISIT_COUNTER: https://counter.invalid/count
     defaults:
       run:
         working-directory: .

@@ -178,6 +178,9 @@ services:
       # Angular's SSR engine rejects any Host header not listed here, as protection
       # against server-side request forgery. Set this to the real domain on deployment.
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      # For search engines and shared links, which need addresses in full.
+      SITE_URL: ${SITE_URL:-http://localhost:4200}
+      VISIT_COUNTER: ${VISIT_COUNTER:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-4200}:4000"
     networks:

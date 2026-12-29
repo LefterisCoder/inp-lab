@@ -65,7 +65,7 @@ const DOES_NOT_COUNT = [
   selector: 'app-inp-page',
   imports: [RouterLink],
   templateUrl: './inp-page.html',
-  styleUrl: './inp-page.css',
+  styleUrl: '../guide.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InpPage {

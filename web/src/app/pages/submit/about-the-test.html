@@ -1,0 +1,56 @@
+<section class="card" aria-labelledby="why-heading">
+  <h2 id="why-heading">Is your INP bad, and nobody can say why?</h2>
+  <p>
+    <a routerLink="/inp">INP</a>, or Interaction to Next Paint, is Google’s score for how quickly a page
+    reacts to taps, clicks and typing. PageSpeed Insights and Search Console can tell you that it is
+    poor, but not which button is to blame. INP Lab looks for that button.
+  </p>
+  <ol>
+    <li>
+      <h3>It opens your page</h3>
+      <p>In a real Chromium browser, slowed down to behave like an everyday phone.</p>
+    </li>
+    <li>
+      <h3>It taps what it finds</h3>
+      <p>Menus, buttons and other controls, one at a time, to find the slowest.</p>
+    </li>
+    <li>
+      <h3>It shows the cause</h3>
+      <p>How long the slowest tap took, which script kept it waiting, and what moved on the screen.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="card" aria-labelledby="questions-heading">
+  <h2 id="questions-heading">Common questions</h2>
+  <dl>
+    <div>
+      <dt>Is the result my INP?</dt>
+      <dd>
+        No. INP comes from real visits. We report <strong>lab interaction latency</strong>: how long one
+        tap took in our test. Use it to find the cause, and Google’s number to see whether a fix worked.
+      </dd>
+    </div>
+    <div>
+      <dt>What is a good time?</dt>
+      <dd>
+        Google calls an INP of 200 ms or less good, and more than 500 ms poor. We compare our result
+        with the same limits, as a guide.
+      </dd>
+    </div>
+    <div>
+      <dt>How do I fix a slow tap?</dt>
+      <dd>
+        Show the change first and do the rest afterwards. Our guide on
+        <a routerLink="/fix-inp">how to fix a bad INP</a> goes through it, with code.
+      </dd>
+    </div>
+    <div>
+      <dt>What does it cost?</dt>
+      <dd>
+        Nothing, and there is no account. Each visitor gets a limited number of tests a day, so that
+        there is room for everyone.
+      </dd>
+    </div>
+  </dl>
+</section>

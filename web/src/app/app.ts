@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TestBar } from './test-bar/test-bar';
+import { VisitCounter } from './visits/visit-counter';
 
 @Component({
   selector: 'app-root',
@@ -9,4 +10,8 @@ import { TestBar } from './test-bar/test-bar';
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class App {}
+export class App {
+  constructor() {
+    inject(VisitCounter).start();
+  }
+}

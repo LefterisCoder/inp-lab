@@ -55,6 +55,23 @@ subdomain that points to it. Dedicated cores give steadier results than shared o
 
 5. **Deploy**: run the *Deploy* workflow by hand with the commit id that is on `main`, or push.
 
+6. **Tell Google the site exists**, for free. In
+   [Search Console](https://search.google.com/search-console), add the domain, prove it is yours
+   with the DNS record it shows, and submit `https://<domain>/sitemap.xml` under Sitemaps. After
+   some days it shows which searches lead here.
+
+7. **Count visits**, if you want to know whether anyone comes. Make a free account at
+   [GoatCounter](https://www.goatcounter.com/), choose a code, and put the address that goes with
+   it in `/opt/inp-lab/.env`:
+
+   ```sh
+   VISIT_COUNTER=https://<your code>.goatcounter.com/count
+   ```
+
+   Then deploy the live commit again. Besides pages it counts `test-started-page` and
+   `test-started-sample`; the first says best whether people really use the site. It uses no
+   cookies and is never told the address of a report.
+
 ## Day to day
 
 | To | Do |

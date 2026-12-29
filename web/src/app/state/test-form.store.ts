@@ -56,7 +56,13 @@ export class TestFormStore {
   }
 
   chosenScenario(): string {
-    return this.scenario() || this.catalog.value()?.scenarios[0]?.name || '';
+    const first = this.catalog.hasValue() ? this.catalog.value().scenarios[0]?.name : undefined;
+    return this.scenario() || first || '';
+  }
+
+  /** Takes over an address typed before the page's scripts had started. */
+  keepTyped(url: string | undefined): void {
+    if (url) this.url.set(url);
   }
 
   /** Changes an answer, and drops a complaint that was about the old one. */
@@ -160,7 +166,8 @@ export class TestFormStore {
       if (Number.isInteger(repeats)) this.changeTaps((repeats as number) - this.repeats());
       for (const answer of ['scenario', 'url', 'selector'] as const) {
         const value = saved[answer];
-        if (typeof value === 'string') this[answer].set(value);
+        // Whatever is there by now was typed just before this, and is newer.
+        if (typeof value === 'string' && !this[answer]()) this[answer].set(value);
       }
       for (const answer of ['sample', 'scan'] as const) {
         const value = saved[answer];

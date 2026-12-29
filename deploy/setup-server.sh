@@ -54,6 +54,7 @@ POSTGRES_PASSWORD=$(openssl rand -hex 24)
 RABBITMQ_PASSWORD=$(openssl rand -hex 24)
 CLIENT_KEY_SECRET=$(openssl rand -hex 32)
 WORKERS=1
+VISIT_COUNTER=
 ENV
   )
   echo "   wrote $root/.env"

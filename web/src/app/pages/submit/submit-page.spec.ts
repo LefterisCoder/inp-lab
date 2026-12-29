@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunsStore } from '../../state/runs.store';
+import { TestFormStore } from '../../state/test-form.store';
+import { VisitCounter } from '../../visits/visit-counter';
 import { SubmitPage } from './submit-page';
 
 let fixture: ComponentFixture<SubmitPage>;
@@ -49,7 +51,7 @@ async function type(selector: string, value: string): Promise<void> {
   await fixture.whenStable();
 }
 
-const heading = () => host.querySelector('h1')?.textContent;
+const heading = () => host.querySelector('form h2')?.textContent;
 const alert = () => host.querySelector('[role=alert]')?.textContent;
 const sent = () => http.expectOne({ method: 'POST' }).request.body;
 
@@ -181,5 +183,49 @@ describe('SubmitPage', () => {
     expect(alert()).toBe('Too many tests today.');
     await press('Start the test');
     expect(sent()).toMatchObject({ scenario: 'slow-menu' });
+  });
+
+  it('counts a test that started, but not one that was refused', async () => {
+    const event = vi.spyOn(TestBed.inject(VisitCounter), 'event').mockImplementation(() => undefined);
+    await press('Try a sample page');
+    await press('Start the test');
+    http.expectOne({ method: 'POST' }).flush({}, { status: 429, statusText: 'Too Many Requests' });
+    await fixture.whenStable();
+    expect(event).not.toHaveBeenCalled();
+
+    await press('Start the test');
+    http.expectOne({ method: 'POST' }).flush({ id: 'run-1' });
+    expect(event.mock.calls).toEqual([['test-started-sample']]);
+  });
+
+  it('still says what the site does when the API is down', async () => {
+    fixture.destroy();
+    TestBed.inject(TestFormStore).catalog.reload();
+    fixture = TestBed.createComponent(SubmitPage);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    http
+      .expectOne((request) => request.url.endsWith('/api/scenarios'))
+      .flush(null, { status: 502, statusText: 'Bad Gateway' });
+    await fixture.whenStable();
+    expect(alert()).toContain('Tests cannot be started right now');
+    expect(host.textContent).toContain('Is your INP bad');
+    expect(heading()).toBe('Which page should we test?');
+
+    // Without knowing the samples there is none to start.
+    await press('Try a sample page');
+    const start = [...host.querySelectorAll('button')].find((each) => each.type === 'submit');
+    expect(start?.disabled).toBe(true);
+  });
+
+  it('keeps an address typed before the scripts had started, over a saved one', async () => {
+    await type('#url', 'https://example.com/saved');
+    TestBed.resetTestingModule();
+    const served = document.createElement('app-submit-page');
+    served.innerHTML = '<input id="url" value="https://example.com/typed">';
+    document.body.prepend(served);
+    await openPage();
+    served.remove();
+    expect((host.querySelector('#url') as HTMLInputElement).value).toBe('https://example.com/typed');
   });
 });

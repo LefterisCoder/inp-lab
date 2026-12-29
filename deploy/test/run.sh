@@ -65,7 +65,7 @@ expect 'refusals start nothing' "$(wc -l <"$work/started" | tr -d ' ')" 4
 echo 'The production Compose file:'
 production() { docker compose -f "$deploy/../compose.yaml" -f "$deploy/../compose.prod.yaml" config "$@"; }
 expect 'refuses to work without settings' "$(production --quiet >/dev/null 2>&1 && echo works || echo refuses)" refuses
-export ALLOWED_HOSTS=inplab.example OWN_ADDRESSES=93.184.216.34
+export DOMAIN=inplab.example ALLOWED_HOSTS=inplab.example OWN_ADDRESSES=93.184.216.34
 expect 'publishes the UI on loopback and nothing else' \
   "$(production --format json | jq -r '[.services[].ports // [] | .[] | "\(.host_ip):\(.published)"] | join(" ")')" 127.0.0.1:4200
 expect 'builds nothing' "$(production --format json | jq '[.services[] | select(.build)] | length')" 0

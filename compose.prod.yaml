@@ -47,3 +47,4 @@ services:
     mem_limit: 512m
     environment:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?}
+      SITE_URL: https://${DOMAIN:?}
