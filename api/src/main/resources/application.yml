@@ -58,6 +58,12 @@ inplab:
   # started: waiting behind other people's runs is not the run's fault.
   run-timeout: 20m
   queue-timeout: 3h
+  # How long a finished run and its report can be opened. At least a day.
+  keep-runs-for: ${KEEP_RUNS_FOR:30d}
+  # This server's public addresses or CIDR blocks. A public deployment must name them.
+  own-addresses: ${OWN_ADDRESSES:}
+  # The ports a tested URL may use, such as 80,443. Empty means any.
+  allowed-ports: ${ALLOWED_PORTS:}
 
   limits:
     # A run costs roughly twenty seconds of a CPU core, and workers take one at a time.

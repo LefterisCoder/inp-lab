@@ -1,0 +1,49 @@
+# What a public server changes about compose.yaml. deploy/deploy.sh uses the two together:
+#
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --wait
+#
+# Settings come from the server's own .env, which deploy/setup-server.sh writes. The ones marked
+# with :? have no safe default, and nothing starts without them.
+#
+# Only the UI is published, to loopback, for nginx to put on the internet. The memory limits add
+# up to about 5.3 GB.
+
+services:
+  db:
+    ports: !reset []
+    mem_limit: 512m
+
+  rabbitmq:
+    ports: !reset []
+    mem_limit: 512m
+
+  api:
+    # CI built, tested and pushed these; the server only ever downloads them.
+    build: !reset null
+    ports: !reset []
+    # Java helps itself to 75% of whatever it can see, which would otherwise be the whole server.
+    mem_limit: 768m
+    environment:
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?}
+      OWN_ADDRESSES: ${OWN_ADDRESSES:?}
+      ALLOWED_PORTS: ${ALLOWED_PORTS:-80,443}
+      # The web server, and the address nginx's requests to it come from.
+      TRUSTED_PROXIES: 172.31.250.10/32,172.31.250.1/32
+      INPLAB_LIMITS_RUNS_PER_DAY: ${LIMIT_RUNS_PER_DAY:-10}
+      INPLAB_LIMITS_RUNS_PER_MINUTE: ${LIMIT_RUNS_PER_MINUTE:-3}
+      # A scan can take minutes, so more than this would wait for longer than anyone does.
+      INPLAB_LIMITS_MAX_QUEUE_DEPTH: ${LIMIT_MAX_QUEUE_DEPTH:-10}
+
+  worker:
+    build: !reset null
+    deploy:
+      replicas: ${WORKERS:-1}
+    environment:
+      OWN_ADDRESSES: ${OWN_ADDRESSES:?}
+      ALLOWED_PORTS: ${ALLOWED_PORTS:-80,443}
+
+  web:
+    build: !reset null
+    mem_limit: 512m
+    environment:
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?}

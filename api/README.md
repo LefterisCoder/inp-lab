@@ -102,8 +102,10 @@ the link can open it.
 Set `ALLOWED_HOSTS` to the domain. The API then refuses to start until `POSTGRES_PASSWORD`,
 `RABBITMQ_PASSWORD` and `CLIENT_KEY_SECRET` are all set, and marks the cookie `Secure`, so the
 site has to be served over https. It refuses the development limits of `compose.yaml` as well:
-set `LIMIT_RUNS_PER_DAY=10`, `LIMIT_RUNS_PER_MINUTE=3` and `LIMIT_MAX_QUEUE_DEPTH=20`. See
-`.env.example` for `TRUSTED_PROXIES`.
+set `LIMIT_RUNS_PER_DAY=10`, `LIMIT_RUNS_PER_MINUTE=3` and `LIMIT_MAX_QUEUE_DEPTH=10`. And it wants
+`OWN_ADDRESSES`, the server's public addresses, which it then refuses to measure.
+
+[`deploy/`](../deploy/) takes care of all of it.
 
 ## How a run flows
 

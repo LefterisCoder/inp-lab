@@ -48,10 +48,9 @@ Absolute numbers depend on the machine; the comparisons between scenarios do not
 
 ## Scenarios
 
-The runner takes **scenario names, not URLs**. Every page it can load is one this project
-hosts itself, served from `fixtures/` on a loopback-only port. Accepting arbitrary URLs
-needs SSRF protection — blocking private address ranges, including after redirects — and
-that is deliberately out of scope until a later milestone.
+The command line takes **scenario names, not URLs**: pages this project hosts itself, served
+from `fixtures/` on a loopback-only port. URLs come in through the queue, see
+[Worker mode](#worker-mode).
 
 | Scenario | What it shows |
 |---|---|
@@ -157,12 +156,25 @@ neither service has to start first. A job whose scenario name it does not recogn
 back to the API as a failed run with a reason, rather than disappearing into the
 dead-letter queue — that way an allow-list that has drifted shows up immediately.
 
+### What a page may reach
+
+Chromium's only way out is a proxy inside the worker (`src/egress.ts`). It refuses private
+addresses whatever asks for them. A public server restricts it further:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OWN_ADDRESSES` | none | This server's public addresses or CIDR blocks, which pages may not reach |
+| `ALLOWED_PORTS` | any | The only ports a page may connect to, such as `80,443` |
+| `MAX_RUN_TRAFFIC_MB` | 500 | What one run may transfer in all, both ways, before it is stopped |
+
+A value that makes no sense stops the worker from starting, rather than being ignored.
+
 ## Tests
 
 ```sh
 npm run typecheck     # tsc --noEmit
 npm test              # unit tests, no browser
-npm run test:browser  # real Chromium, ~40s
+npm run test:browser  # real Chromium, about 11 minutes
 ```
 
 The browser tests assert relationships, not timings: `slow-menu` is at least twice

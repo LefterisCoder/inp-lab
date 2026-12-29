@@ -28,6 +28,10 @@
                    [ngModel]="form.url()" (ngModelChange)="form.edit(form.url, $event)" />
             <span class="hint" id="url-hint">It needs to be public, so not on a private network</span>
           </div>
+          <p class="hint">
+            Only test a site you are allowed to test. Anyone with the link to a result can open it,
+            and it is deleted after 30 days.
+          </p>
         }
         @case (2) {
           <div class="tiles" role="radiogroup" aria-label="What should we tap?">

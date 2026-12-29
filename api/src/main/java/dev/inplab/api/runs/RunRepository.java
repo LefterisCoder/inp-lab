@@ -124,6 +124,13 @@ public class RunRepository {
                 .update();
     }
 
+    /** Deletes runs created before the cutoff, unless they are still going. */
+    public int deleteCreatedBefore(Instant cutoff) {
+        return jdbc.sql("DELETE FROM runs WHERE created_at < :cutoff AND status NOT IN ('QUEUED', 'RUNNING')")
+                .param("cutoff", java.sql.Timestamp.from(cutoff))
+                .update();
+    }
+
     private static Run mapRun(ResultSet rs, int rowNum) throws SQLException {
         return new Run(
                 rs.getObject("id", UUID.class),

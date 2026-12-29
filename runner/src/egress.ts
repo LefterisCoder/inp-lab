@@ -1,7 +1,8 @@
 import { lookup, type LookupAddress } from 'node:dns';
 import { createServer, request, type ServerResponse } from 'node:http';
 import { connect, isIP, type AddressInfo, type LookupFunction, type Socket } from 'node:net';
-import { pipeline } from 'node:stream';
+import { pipeline, type Readable } from 'node:stream';
+import type { EgressPolicy } from './egress-policy.ts';
 import { blockedRangeFor, type AllowedTarget } from './url-guard.ts';
 
 export interface Egress {
@@ -17,15 +18,34 @@ export interface Egress {
  * is opened: a script, a frame, a redirect, or the page moving itself somewhere else. All of
  * them end up here. The name is looked up and checked as part of connecting, so it cannot
  * resolve to one address for the check and to another for the connection.
+ *
+ * It is also where the policy of a public server is kept: its own addresses, the ports a page
+ * may use, and how much a run may transfer. `onLimit` is called once, when that is used up.
  */
-export async function startEgress(target: AllowedTarget): Promise<Egress> {
+export async function startEgress(
+  target: AllowedTarget,
+  policy: EgressPolicy,
+  onLimit: () => void,
+): Promise<Egress> {
+  let transferred = 0;
+  const count = (stream: Readable) => {
+    stream.on('data', (chunk: Buffer) => {
+      const before = transferred;
+      transferred += chunk.length;
+      if (before <= policy.maxBytes && transferred > policy.maxBytes) onLimit();
+    });
+  };
+
+  const isRefused = ({ address }: { address: string }) =>
+    blockedRangeFor(address) !== null || policy.isOwnAddress(address);
+
   const guardedLookup: LookupFunction = (hostname, options, callback) => {
     if (hostname === target.hostname) {
       callback(null, [{ address: target.address, family: isIP(target.address) }]);
       return;
     }
     lookup(hostname, { ...options, all: true }, (error, records: LookupAddress[]) => {
-      const refused = error ?? (records.some(isPrivate) ? new Error('not a public address') : null);
+      const refused = error ?? (records.some(isRefused) ? new Error('not a public address') : null);
       callback(refused, records);
     });
   };
@@ -33,11 +53,13 @@ export async function startEgress(target: AllowedTarget): Promise<Egress> {
   /** Where to connect. An IP address needs no lookup, so it is checked here instead. */
   const destination = (url: URL, defaultPort: number) => {
     const host = url.hostname.replace(/^\[|\]$/g, '');
-    if (isIP(host) !== 0 && url.hostname !== target.hostname && isPrivate({ address: host })) {
+    if (isIP(host) !== 0 && url.hostname !== target.hostname && isRefused({ address: host })) {
       throw new Error('not a public address');
     }
+    const port = Number(url.port || defaultPort);
+    if (policy.ports !== null && !policy.ports.has(port)) throw new Error('not an allowed port');
     // `all` keeps Node trying the next address when one of several does not answer.
-    return { host, port: Number(url.port || defaultPort), lookup: guardedLookup, autoSelectFamily: true };
+    return { host, port, lookup: guardedLookup, autoSelectFamily: true };
   };
 
   const server = createServer((incoming, outgoing) => {
@@ -52,10 +74,12 @@ export async function startEgress(target: AllowedTarget): Promise<Egress> {
         },
         (response) => {
           outgoing.writeHead(response.statusCode ?? 502, response.rawHeaders);
+          count(response);
           pipeline(response, outgoing, () => {});
         },
       );
       upstream.on('error', () => refuse(outgoing));
+      count(incoming);
       pipeline(incoming, upstream, () => {});
     } catch {
       refuse(outgoing);
@@ -74,6 +98,8 @@ export async function startEgress(target: AllowedTarget): Promise<Egress> {
         upstream.off('error', giveUp);
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
         upstream.write(head);
+        count(client);
+        count(upstream);
         pipeline(client, upstream, client, () => {});
       });
     } catch {
@@ -92,10 +118,6 @@ export async function startEgress(target: AllowedTarget): Promise<Egress> {
       server.closeAllConnections();
     },
   };
-}
-
-function isPrivate({ address }: { address: string }): boolean {
-  return blockedRangeFor(address) !== null;
 }
 
 function refuse(outgoing: ServerResponse): void {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.inplab.api.runs.UrlGuard;
 import java.net.InetAddress;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -101,5 +102,22 @@ class UrlGuardTest {
         var result = guard.check("http://93.184.216.34/pricing");
         assertThat(result).isInstanceOf(UrlGuard.Allowed.class);
         assertThat(((UrlGuard.Allowed) result).hostname()).isEqualTo("93.184.216.34");
+    }
+
+    @Test
+    void refusesToMeasureThisServer() {
+        var configured = new UrlGuard(List.of("93.184.216.34", " 2606:4700:1:2::/64"), List.of());
+        assertThat(((UrlGuard.Refused) configured.check("http://93.184.216.34/")).reason()).contains("this server");
+        assertThat(configured.check("http://[2606:4700:1:2::9]/")).isInstanceOf(UrlGuard.Refused.class);
+        assertThat(configured.check("http://93.184.216.35:8443/")).isInstanceOf(UrlGuard.Allowed.class);
+    }
+
+    @Test
+    void refusesOtherPortsWhereOnlySomeAreAllowed() {
+        var configured = new UrlGuard(List.of(), List.of(80, 443));
+        var refused = configured.check("http://93.184.216.34:8080/");
+        assertThat(((UrlGuard.Refused) refused).reason()).contains("port 80 or 443");
+        assertThat(configured.check("http://93.184.216.34/")).isInstanceOf(UrlGuard.Allowed.class);
+        assertThat(configured.check("https://93.184.216.34/")).isInstanceOf(UrlGuard.Allowed.class);
     }
 }

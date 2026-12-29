@@ -35,7 +35,8 @@ class RunServiceLookupTest {
         });
         var service = new RunService(
                 mock(RunRepository.class), mock(JobPublisher.class), new Catalog(), guard, mock(RunLimits.class),
-                new ObjectMapper(), new RunEventStreams(), transaction, Duration.ofMinutes(20), Duration.ofHours(3));
+                new ObjectMapper(), new RunEventStreams(), transaction, Duration.ofMinutes(20), Duration.ofHours(3),
+                Duration.ofDays(30));
         var request = new CreateRunRequest(null, "https://slow.example/", null, null, null);
 
         try (var threads = Executors.newSingleThreadExecutor()) {

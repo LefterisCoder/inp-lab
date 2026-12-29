@@ -16,7 +16,7 @@ from real visits, while this is one scripted interaction on a synthetic device p
 | 1. Runner in Docker, with tests and CI | **done** |
 | 2. API, database and job queue via `docker compose up` | **done** |
 | 3. Angular UI: submit form, live status, report page | **done** |
-| 4. Automatic deployment and a public demo | not started |
+| 4. Automatic deployment and a public demo | ready to deploy, see [`deploy/`](deploy/); no server yet |
 | 5. Any public URL, with quotas | **done** — billing still to come |
 
 ## Run the whole stack
@@ -89,6 +89,7 @@ npm run scenario -- --list
 | [`runner/`](runner/) | Node + TypeScript + Playwright. Measures one interaction and emits a JSON report. Runs as a CLI or as a queue worker. |
 | [`api/`](api/) | Spring Boot 4 + PostgreSQL + RabbitMQ. Accepts runs, stores reports. |
 | [`web/`](web/) | Angular 22 UI: standalone, signals, zoneless, SSR for report pages. |
+| [`deploy/`](deploy/) | Server setup, nginx, and the script that puts a commit live or takes it back. |
 | [`scripts/smoke.mjs`](scripts/smoke.mjs) | End-to-end check against a running stack. |
 
 ## How it fits together
@@ -108,7 +109,11 @@ the database. See [`api/README.md`](api/README.md) for the delivery guarantees,
 
 ## Ground rules
 
-- The public demo only tests sample pages this project hosts.
+- The public demo tests any public page, as well as the samples this project hosts.
+- **A public server is stricter than a laptop.** Pages cannot reach the server's own addresses,
+  can only use ports 80 and 443, and a run that transfers more than 500 MB is stopped. The API
+  refuses to start on a public host that does not say what its addresses are.
+- Runs and their reports are deleted after 30 days.
 - **Chromium's sandbox stays on.** Never `--no-sandbox`, never `--privileged`. The worker
   runs as a non-root user with every capability dropped, using a seccomp profile that
   re-allows only the three syscalls the sandbox needs. A test asserts the shipped code

@@ -4,9 +4,10 @@ import {
   type ChannelModel,
   type ConsumeMessage,
 } from 'amqplib';
-import { realpathSync } from 'node:fs';
+import { realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describeError, encodeEvent, runJobSchema, stopRunSchema, type RunEvent, type RunJob } from './messages.ts';
+import { egressPolicy } from './egress-policy.ts';
 import { measureScenario } from './measure.ts';
 import { buildReport } from './report.ts';
 import { findScenario } from './scenarios.ts';
@@ -30,6 +31,9 @@ const config = {
   warmups: Number(process.env['INPLAB_WARMUPS'] ?? '1'),
 };
 
+/** Read at the start, so that a mistake in it stops the worker rather than a protection. */
+const policy = egressPolicy(process.env);
+
 /** The run being measured, and those to skip when their turn comes. */
 let current: { readonly runId: string; readonly abort: AbortController } | null = null;
 // shortcut: kept in memory, so a worker that restarts measures a stopped run for nothing. The
@@ -37,6 +41,10 @@ let current: { readonly runId: string; readonly abort: AbortController } | null 
 const stopped = new Set<string>();
 /** As long as the API lets a run wait. Another worker may have had it, and then it never comes. */
 const FORGET_STOPPED_MS = 3 * 60 * 60_000;
+
+/** Written again and again while there is a broker to take jobs from, for the health check in compose.yaml. */
+const ALIVE_FILE = '/tmp/inp-lab-worker-alive';
+const ALIVE_EVERY_MS = 10_000;
 
 function log(message: string, extra: Record<string, unknown> = {}): void {
   process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), message, ...extra })}\n`);
@@ -49,6 +57,13 @@ export async function startWorker(): Promise<void> {
   let inFlight: Promise<void> = Promise.resolve();
   let channel!: Channel;
   let consumerTag = '';
+  let ready = false;
+
+  const sayAlive = () => {
+    if (ready) writeFileSync(ALIVE_FILE, '');
+  };
+  rmSync(ALIVE_FILE, { force: true });
+  setInterval(sayAlive, ALIVE_EVERY_MS).unref();
 
   /** Runs on every connection, the first included: a new one starts with no channel at all. */
   const setup = async (connection: ChannelModel): Promise<void> => {
@@ -67,6 +82,8 @@ export async function startWorker(): Promise<void> {
         .catch((error: unknown) => log('lost a job midway', { error: describeError(error) }));
     });
     consumerTag = consumer.consumerTag;
+    ready = true;
+    sayAlive();
     log('waiting for jobs', { queue: config.runsQueue, consumerTag });
 
     // The broker can close a channel and keep the connection, which recovery does not notice.
@@ -86,6 +103,8 @@ export async function startWorker(): Promise<void> {
   // The job goes back to the queue with the connection, so finishing it here would be wasted.
   connection.on('disconnect', () => {
     log('lost the broker');
+    ready = false;
+    rmSync(ALIVE_FILE, { force: true });
     current?.abort.abort();
   });
   log('connected to the broker');
@@ -281,6 +300,7 @@ async function runJob(
     repeats: job.repeats,
     warmups: config.warmups,
     signal,
+    policy,
     onProgress: ({ phase, completed, total, warmups, note, routes }) => {
       publish(channel, config.progressRoutingKey, {
         runId: job.runId,
@@ -317,7 +337,7 @@ async function resolveTarget(job: RunJob): Promise<Target> {
     return fixtureTarget(findScenario(job.scenario));
   }
 
-  const checked = await checkUrl(job.url as string);
+  const checked = await checkUrl(job.url as string, { policy });
   if (!checked.ok) {
     throw new Error(checked.reason);
   }

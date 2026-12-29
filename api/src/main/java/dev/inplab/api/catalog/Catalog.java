@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The scenarios and throttling profiles the API will accept. This deliberately mirrors
- * the runner's own registry: the API takes scenario names, never URLs, so there is no
- * user-supplied address to guard against yet. The compose smoke test compares this list
+ * the runner's own registry, so a bad name is refused without waking a worker. URLs are
+ * checked by UrlGuard instead. The compose smoke test compares this list
  * against {@code node src/cli.ts --catalog} so the two cannot drift apart unnoticed.
  */
 @Component

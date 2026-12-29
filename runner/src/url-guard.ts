@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
+import type { EgressPolicy } from './egress-policy.ts';
 
 /**
  * Decides whether a user-supplied URL may be loaded.
@@ -128,6 +129,8 @@ export interface GuardOptions {
    * this false; a test asserts that nothing in the shipped paths passes true.
    */
   readonly allowPrivateAddresses?: boolean;
+  /** What this server refuses on top of private addresses. The browser's proxy enforces it too. */
+  readonly policy?: EgressPolicy;
 }
 
 const DEFAULT_PORTS: Record<string, number> = { 'http:': 80, 'https:': 443 };
@@ -156,6 +159,10 @@ export async function checkUrl(input: string, options: GuardOptions = {}): Promi
   if (url.hostname === '') {
     return refuse('That URL has no hostname.');
   }
+  const port = url.port === '' ? (DEFAULT_PORTS[url.protocol] as number) : Number(url.port);
+  if (options.policy?.ports && !options.policy.ports.has(port)) {
+    return refuse(`Port ${port} is not allowed. Use an address on port ${[...options.policy.ports].join(' or ')}.`);
+  }
 
   const addresses = await resolveHost(url.hostname, options.resolve);
   if (!addresses.ok) return addresses;
@@ -173,6 +180,10 @@ export async function checkUrl(input: string, options: GuardOptions = {}): Promi
     }
   }
 
+  if (options.policy && addresses.records.some(({ address }) => options.policy?.isOwnAddress(address))) {
+    return refuse(`${url.hostname} is this server. It cannot measure itself.`);
+  }
+
   const first = addresses.records[0];
   if (first === undefined) {
     return refuse(`${url.hostname} could not be resolved.`);
@@ -183,7 +194,7 @@ export async function checkUrl(input: string, options: GuardOptions = {}): Promi
     url: url.toString(),
     hostname: url.hostname,
     address: first.address,
-    port: url.port === '' ? (DEFAULT_PORTS[url.protocol] as number) : Number(url.port),
+    port,
   };
 }
 

@@ -1,12 +1,17 @@
 package dev.inplab.api.runs;
 
+import dev.inplab.api.limits.CidrRange;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,6 +24,28 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class UrlGuard {
+
+    /** This server's own public addresses, which nobody may use it to reach from the inside. */
+    private final List<CidrRange> ownAddresses;
+    /** The only ports a URL may name; empty means any. */
+    private final List<Integer> allowedPorts;
+
+    @Autowired
+    public UrlGuard(
+            @Value("${inplab.own-addresses}") List<String> ownAddresses,
+            @Value("${inplab.allowed-ports}") List<Integer> allowedPorts) {
+        this.ownAddresses = ownAddresses.stream()
+                .map(String::trim)
+                .filter(entry -> !entry.isEmpty())
+                .map(CidrRange::parse)
+                .toList();
+        this.allowedPorts = List.copyOf(allowedPorts);
+    }
+
+    /** Refuses private addresses and nothing else. */
+    public UrlGuard() {
+        this(List.of(), List.of());
+    }
 
     /** At least two labels: "db" or "rabbitmq" is how an internal service is addressed. */
     private static final Pattern PUBLIC_HOSTNAME =
@@ -69,6 +96,12 @@ public class UrlGuard {
             return new Refused("\"%s\" is not a public hostname.".formatted(hostname));
         }
 
+        var port = uri.getPort() >= 0 ? uri.getPort() : scheme.equals("http") ? 80 : 443;
+        if (!allowedPorts.isEmpty() && !allowedPorts.contains(port)) {
+            return new Refused("Port %d is not allowed. Use an address on port %s.".formatted(
+                    port, allowedPorts.stream().map(String::valueOf).collect(Collectors.joining(" or "))));
+        }
+
         InetAddress[] addresses;
         try {
             addresses = InetAddress.getAllByName(hostname);
@@ -87,6 +120,9 @@ public class UrlGuard {
                 return new Refused(
                         "%s resolves to %s, which is %s. Only public addresses can be measured."
                                 .formatted(hostname, address.getHostAddress(), blocked));
+            }
+            if (ownAddresses.stream().anyMatch(range -> range.contains(address.getHostAddress()))) {
+                return new Refused("%s is this server. It cannot measure itself.".formatted(hostname));
             }
         }
 

@@ -1,8 +1,4 @@
-/**
- * The runner accepts scenario names, never URLs. Milestone 1 only replays pages this
- * project hosts itself, so there is no user-supplied address to validate yet; accepting
- * arbitrary URLs needs SSRF protection that is deliberately out of scope here.
- */
+/** A page this project hosts itself. User-supplied URLs are targets of their own, see targets.ts. */
 export interface Scenario {
   readonly name: string;
   readonly title: string;

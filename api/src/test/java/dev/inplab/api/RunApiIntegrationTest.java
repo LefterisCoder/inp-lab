@@ -411,6 +411,23 @@ class RunApiIntegrationTest extends AbstractApiIntegrationTest {
         assertThat(getRun(waiting).path("status").asString()).isEqualTo("QUEUED");
     }
 
+    @Test
+    void deletesOldRunsButNotOneStillGoing() throws Exception {
+        var old = UUID.fromString(postRun(Map.of("scenario", "fast-menu")).path("id").asString());
+        var going = UUID.fromString(postRun(Map.of("scenario", "fast-menu")).path("id").asString());
+        var recent = UUID.fromString(postRun(Map.of("scenario", "fast-menu")).path("id").asString());
+        jdbc.sql("UPDATE runs SET created_at = now() - interval '31 days' WHERE id IN (:ids)")
+                .param("ids", List.of(old, going)).update();
+        jdbc.sql("UPDATE runs SET status = 'STOPPED' WHERE id IN (:ids)")
+                .param("ids", List.of(old, recent)).update();
+
+        runService.deleteOldRuns();
+
+        assertThat(jdbc.sql("SELECT id FROM runs WHERE id IN (:ids)")
+                .param("ids", List.of(old, going, recent)).query(UUID.class).list())
+                .containsExactlyInAnyOrder(going, recent);
+    }
+
     // ---------- stopping ----------
 
     @Test

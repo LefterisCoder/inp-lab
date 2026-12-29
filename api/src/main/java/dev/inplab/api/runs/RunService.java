@@ -43,6 +43,7 @@ public class RunService {
     private final TransactionTemplate transaction;
     private final Duration runTimeout;
     private final Duration queueTimeout;
+    private final Duration keepRunsFor;
 
     /** Callers whose address is being looked up right now. */
     private final Set<String> lookingUp = ConcurrentHashMap.newKeySet();
@@ -57,7 +58,12 @@ public class RunService {
             RunEventStreams streams,
             TransactionTemplate transaction,
             @Value("${inplab.run-timeout}") Duration runTimeout,
-            @Value("${inplab.queue-timeout}") Duration queueTimeout) {
+            @Value("${inplab.queue-timeout}") Duration queueTimeout,
+            @Value("${inplab.keep-runs-for}") Duration keepRunsFor) {
+        // Today's runs are what the daily allowance is counted from.
+        if (keepRunsFor.compareTo(Duration.ofDays(1)) < 0) {
+            throw new IllegalArgumentException("inplab.keep-runs-for must be at least one day");
+        }
         this.repository = repository;
         this.publisher = publisher;
         this.catalog = catalog;
@@ -68,6 +74,7 @@ public class RunService {
         this.transaction = transaction;
         this.runTimeout = runTimeout;
         this.queueTimeout = queueTimeout;
+        this.keepRunsFor = keepRunsFor;
     }
 
     /**
@@ -253,6 +260,15 @@ public class RunService {
                 "The test took too long, so it was given up on.");
         if (failed > 0) {
             log.warn("Failed {} run(s): not finished within {}, or not started within {}", failed, runTimeout, queueTimeout);
+        }
+    }
+
+    /** Reports carry pictures and the addresses people tested, so they are not kept for ever. */
+    @Scheduled(fixedDelayString = "PT1H")
+    public void deleteOldRuns() {
+        var deleted = repository.deleteCreatedBefore(Instant.now().minus(keepRunsFor));
+        if (deleted > 0) {
+            log.info("Deleted {} run(s) older than {}", deleted, keepRunsFor);
         }
     }
 

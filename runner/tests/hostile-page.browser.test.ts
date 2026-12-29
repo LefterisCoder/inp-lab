@@ -2,6 +2,7 @@ import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { egressPolicy, type EgressPolicy } from '../src/egress-policy.ts';
 import { measureScenario } from '../src/measure.ts';
 import { urlTarget } from '../src/targets.ts';
 import { findThrottling } from '../src/throttling.ts';
@@ -24,7 +25,7 @@ beforeAll(async () => {
 afterAll(() => void internal.close());
 
 /** Measures a page of our own as though it were on a public site. */
-async function measurePage(body: string, stuckAfterMs?: number) {
+async function measurePage(body: string, stuckAfterMs?: number, policy?: EgressPolicy) {
   const site = createServer((_request, response) => {
     response.setHeader('content-type', 'text/html');
     response.end(`<!doctype html><button id="b">Buy</button>${body}`);
@@ -43,6 +44,7 @@ async function measurePage(body: string, stuckAfterMs?: number) {
       repeats: 1,
       warmups: 0,
       stuckAfterMs,
+      policy,
     });
   } finally {
     site.close();
@@ -90,4 +92,12 @@ describe('a hostile page', () => {
     const scan = measurePage('<script>setTimeout(() => { while (true) {} }, 200)</script>', 5_000);
     await expect(scan).rejects.toThrow(/stopped responding/);
   }, 30_000);
+
+  it('cannot use up the bandwidth', async () => {
+    // Asks its own site for the same page over and over, without ever keeping it.
+    const greedy = `<!--${'x'.repeat(200_000)}--><script>
+      setInterval(() => fetch('/?' + Math.random(), { cache: 'no-store' }), 20);</script>`;
+    const scan = measurePage(greedy, undefined, egressPolicy({ MAX_RUN_TRAFFIC_MB: '1' }));
+    await expect(scan).rejects.toThrow(/more than 1 MB/);
+  }, 60_000);
 });

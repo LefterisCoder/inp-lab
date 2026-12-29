@@ -10,6 +10,7 @@ import {
 } from './discover.ts';
 import { calibratedRate, hostSpeed } from './host-speed.ts';
 import { startEgress } from './egress.ts';
+import { egressPolicy, type EgressPolicy } from './egress-policy.ts';
 import { hideConsentDialogs, isReachable } from './obstacles.ts';
 import {
   isScan,
@@ -68,6 +69,8 @@ export interface MeasureOptions {
   readonly signal?: AbortSignal;
   /** How long a page may keep silent before the run is given up on. */
   readonly stuckAfterMs?: number;
+  /** What a page may reach and transfer. Without one, any port of any public address. */
+  readonly policy?: EgressPolicy;
 }
 
 /** The options once this host's speed is known. */
@@ -141,8 +144,17 @@ export const LAUNCH_OPTIONS = {
 } as const;
 
 export async function measureScenario(options: MeasureOptions): Promise<MeasureOutcome> {
+  const limit = new AbortController();
+  const giveUp = (why: string) => limit.abort(new Error(why));
+
   // The bundled pages are our own and served from loopback, so they need no way out.
-  const egress = options.target.kind === 'url' ? await startEgress(options.target.validated) : null;
+  const policy = options.policy ?? egressPolicy();
+  const egress =
+    options.target.kind === 'url'
+      ? await startEgress(options.target.validated, policy, () =>
+          giveUp(`The page moved more than ${policy.maxBytes / 1_000_000} MB, so we gave up on it.`),
+        )
+      : null;
   const browser = await chromium
     .launch({ ...LAUNCH_OPTIONS, ...(egress && throughProxy(egress.url)) })
     .catch((error: unknown) => {
@@ -152,9 +164,7 @@ export async function measureScenario(options: MeasureOptions): Promise<MeasureO
   const stop = () => void browser.close();
   options.signal?.addEventListener('abort', stop, { once: true });
 
-  const limit = new AbortController();
   limit.signal.addEventListener('abort', stop, { once: true });
-  const giveUp = (why: string) => limit.abort(new Error(why));
   const stuck = setTimeout(
     giveUp,
     options.stuckAfterMs ?? STUCK_AFTER_MS,

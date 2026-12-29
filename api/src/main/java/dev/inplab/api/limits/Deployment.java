@@ -25,7 +25,8 @@ public class Deployment {
             @Value("${inplab.allowed-hosts}") List<String> allowedHosts,
             @Value("${spring.datasource.password}") String databasePassword,
             @Value("${spring.rabbitmq.password}") String brokerPassword,
-            LimitProperties limits) {
+            LimitProperties limits,
+            @Value("${inplab.own-addresses}") List<String> ownAddresses) {
         this.isPublic = allowedHosts.stream()
                 .map(String::trim)
                 .anyMatch(host -> !host.isEmpty() && !LOCAL_HOSTS.contains(host));
@@ -37,7 +38,12 @@ public class Deployment {
         }
         if (isPublic && limits.runsPerDay() >= DEVELOPMENT_RUNS_PER_DAY) {
             throw new IllegalStateException("ALLOWED_HOSTS names a public host, but the limits are the ones for "
-                    + "development. Set LIMIT_RUNS_PER_DAY=10, LIMIT_RUNS_PER_MINUTE=3 and LIMIT_MAX_QUEUE_DEPTH=20.");
+                    + "development. Set LIMIT_RUNS_PER_DAY=10, LIMIT_RUNS_PER_MINUTE=3 and LIMIT_MAX_QUEUE_DEPTH=10.");
+        }
+        // It has no way of finding out: from inside a container only private addresses show.
+        if (isPublic && ownAddresses.stream().allMatch(String::isBlank)) {
+            throw new IllegalStateException("ALLOWED_HOSTS names a public host, so OWN_ADDRESSES must list this "
+                    + "server's public addresses. Pages under test are kept away from them.");
         }
     }
 

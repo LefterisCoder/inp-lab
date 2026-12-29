@@ -5,9 +5,17 @@
 
 name: inp-lab
 
+# Docker keeps a container's whole output for ever unless told otherwise.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   db:
     image: postgres:18.7
+    logging: *logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-inplab}
       POSTGRES_USER: ${POSTGRES_USER:-inplab}
@@ -31,6 +39,7 @@ services:
 
   rabbitmq:
     image: rabbitmq:4.4-management-alpine
+    logging: *logging
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-inplab}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-inplab-local-dev}
@@ -49,6 +58,8 @@ services:
   api:
     build:
       context: ./api
+    image: ${IMAGE_PREFIX:-inp-lab}-api:${IMAGE_TAG:-local}
+    logging: *logging
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-inplab}
       DATABASE_USER: ${POSTGRES_USER:-inplab}
@@ -65,6 +76,10 @@ services:
       # of the defaults in this file.
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
       CLIENT_KEY_SECRET: ${CLIENT_KEY_SECRET:-inplab-local-dev-salt}
+      # What a tested URL may not name, see .env.example. The worker holds pages to it too.
+      OWN_ADDRESSES: ${OWN_ADDRESSES:-}
+      ALLOWED_PORTS: ${ALLOWED_PORTS:-}
+      KEEP_RUNS_FOR: ${KEEP_RUNS_FOR:-30d}
       # Raised for development and the end-to-end suite, which legitimately queue many
       # runs in a row. The shipped defaults in application.yml are the ones a public
       # deployment should use: do not carry these values to a real host.
@@ -74,6 +89,20 @@ services:
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     networks: [backend, edge]
+    # The image has no curl on purpose, but bash can open a connection by itself.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          grep -q '"status":"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
     cap_drop:
       - ALL
     security_opt:
@@ -88,6 +117,8 @@ services:
   worker:
     build:
       context: ./runner
+    image: ${IMAGE_PREFIX:-inp-lab}-worker:${IMAGE_TAG:-local}
+    logging: *logging
     # How many tests run at once. They share the CPU, and with it the accuracy: on ten cores
     # two read the same as one, three were about 10% slower, and at four single taps jumped
     # by half. Allow about four cores for each before raising this.
@@ -100,10 +131,20 @@ services:
     user: pwuser
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-inplab}:${RABBITMQ_PASSWORD:-inplab-local-dev}@rabbitmq:5672
+      OWN_ADDRESSES: ${OWN_ADDRESSES:-}
+      ALLOWED_PORTS: ${ALLOWED_PORTS:-}
+      MAX_RUN_TRAFFIC_MB: ${MAX_RUN_TRAFFIC_MB:-500}
     # Only the job queue is reachable from here. The browser loads pages we do not
     # control, so it must not share a network with the database, the API or the UI. The
     # worker also refuses it every private address, the queue's among them (egress.ts).
     networks: [jobs]
+    # The worker touches this file every ten seconds while it is connected to the queue.
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/inp-lab-worker-alive -mmin -1 | grep -q ."]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
     # Chromium keeps its own sandbox. Dropping every capability means Docker's default
     # seccomp profile would block the user namespace the sandbox needs, so the profile
     # from runner/docker re-allows exactly clone, unshare and chroot. Never privileged.
@@ -127,6 +168,8 @@ services:
   web:
     build:
       context: ./web
+    image: ${IMAGE_PREFIX:-inp-lab}-web:${IMAGE_TAG:-local}
+    logging: *logging
     environment:
       # Server-side rendering talks to the API directly on the Compose network; the
       # browser uses the same origin as the page and is proxied by this service.
@@ -140,6 +183,16 @@ services:
     networks:
       edge:
         ipv4_address: 172.31.250.10
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/logo.svg').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
     cap_drop:
       - ALL
     security_opt:
