@@ -168,12 +168,13 @@ jobs:
           docker compose push api worker web
           docker logout ghcr.io
 
-      - name: Logs on failure
-        if: failure()
-        run: docker compose logs --no-log-prefix --tail 100
+      - name: Logs
+        if: ${{ !cancelled() }}
+        run: docker compose logs --timestamps --tail 200
 
-      - name: Playwright report on failure
-        if: failure()
+      - name: Playwright report
+        # Kept when all is well too: a test that passed on its second try left its trace in there.
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: playwright-report

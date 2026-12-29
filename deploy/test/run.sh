@@ -82,7 +82,8 @@ for name in acme inp-lab; do sed "s/__DOMAIN__/$domain/g" "$deploy/nginx/$name.c
 node "$deploy/test/fake-web.mjs" &
 fake_web=$!
 check_live() { local code=0; "$deploy/check-live.sh" "$1" >"$work/log" 2>&1 || code=$?; echo "$code $(tail -n 1 "$work/log")"; }
-sleep 1
+# Asked until it answers: how long it takes to start depends on how busy the machine is.
+curl --silent --output /dev/null --noproxy '*' --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:4200/
 expect 'a full queue is not taken for a broken release' "$(check_live http://localhost:4200)" \
   '0 skipped: no test could be started, the limits are used up'
 expect 'but a server that cannot answer is' "$(check_live http://127.0.0.1:4200)" '1 FAIL: starting a test was answered with 503'
